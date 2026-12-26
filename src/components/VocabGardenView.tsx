@@ -1,3 +1,4 @@
+import { useListPreviewCount } from '../hooks/useListPreviewCount';
 import {WordDots} from './WordDots';
 import { WordButton } from './WordButton';
 import { DailyStudyPlan } from './DailyStudyPlan';
@@ -170,15 +171,14 @@ export function VocabGardenView({
     }
   });
 
-  // 词表折叠三档：全部 / 只显示 6 个 / 全部收起（手机默认 6 个）
-  const [listMode, setListMode] = useState<'all' | 'six' | 'none'>(() => {
+  const previewCount = useListPreviewCount();
+  const [listMode, setListMode] = useState<'all' | 'preview' | 'none'>(() => {
     try {
-      return window.matchMedia('(min-width: 1024px)').matches ? 'all' : 'six';
+      return window.matchMedia('(min-width: 1024px)').matches ? 'all' : 'preview';
     } catch {
       return 'all';
     }
   });
-  const LIST_PREVIEW_COUNT = 6;
 
   // 筛选条折叠：手机默认收起成一行
   const [filtersExpanded, setFiltersExpanded] = useState<boolean>(() => {
@@ -320,8 +320,8 @@ export function VocabGardenView({
   const visibleCards =
     listMode === 'all'
       ? filteredCards
-      : listMode === 'six'
-      ? filteredCards.slice(0, LIST_PREVIEW_COUNT)
+      : listMode === 'preview'
+      ? filteredCards.slice(0, previewCount)
       : [];
 
   const inspectedCard =
@@ -845,9 +845,9 @@ export function VocabGardenView({
                   {(
                     [
                       ['all', '全部'],
-                      ['six', '6 个'],
+                      ['preview', previewCount + ' 个'],
                       ['none', '收起'],
-                    ] as Array<['all' | 'six' | 'none', string]>
+                    ] as Array<['all' | 'preview' | 'none', string]>
                   ).map(([mode, label]) => (
                     <button
                       key={mode}
@@ -869,7 +869,7 @@ export function VocabGardenView({
               {/* Word Rows */}
               {listMode === 'none' ? (
                 <p className="text-xs text-slate-400 py-2">
-                  词表已收起（{filteredCards.length} 词），点上方「全部 / 6 个」展开。
+                  词表已收起（{filteredCards.length} 词），点上方「全部 / {previewCount} 个」展开。
                 </p>
               ) : filteredCards.length === 0 ? (
                 <div className="py-12 text-center text-sm text-slate-500">

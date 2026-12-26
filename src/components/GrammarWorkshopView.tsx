@@ -1,3 +1,4 @@
+import { useListPreviewCount } from '../hooks/useListPreviewCount';
 import { WordButton } from './WordButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -62,7 +63,8 @@ export function GrammarWorkshopView({
   const [askInput, setAskInput] = useState('');
   const [isAsking, setIsAsking] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
-  const [listMode, setListMode] = useState<'all' | 'six' | 'none'>(initialGrammarId ? 'none' : 'six');
+  const previewCount = useListPreviewCount();
+  const [listMode, setListMode] = useState<'all' | 'preview' | 'none'>(initialGrammarId ? 'none' : 'preview');
   const [askLog, setAskLog] = useState<GrammarAskTurn[]>([]);
   const [savedTurns, setSavedTurns] = useState<number[]>([]);
 
@@ -71,8 +73,8 @@ export function GrammarWorkshopView({
   const visibleLessons =
     listMode === 'all'
       ? filteredLessons
-      : listMode === 'six'
-      ? filteredLessons.slice(0, 6)
+      : listMode === 'preview'
+      ? filteredLessons.slice(0, previewCount)
       : [];
 
   const activeLesson = byId.get(selectedId) ?? ALL_GRAMMAR_LESSONS[0];
@@ -172,9 +174,9 @@ export function GrammarWorkshopView({
             <div className="inline-flex items-center gap-1 p-0.5 bg-slate-100 rounded-lg">
               {([
                 ['all', '全部'],
-                ['six', '6 条'],
+                ['preview', previewCount + ' 条'],
                 ['none', '收起'],
-              ] as Array<['all' | 'six' | 'none', string]>).map(([mode, label]) => (
+              ] as Array<['all' | 'preview' | 'none', string]>).map(([mode, label]) => (
                 <button
                   key={mode}
                   type="button"

@@ -28,6 +28,7 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
         spokenPronunciation: '[오늘 날씨가 정말 따뜨태요]',
         chinese: '今天天气真的很暖和。（客观状态主语用 이/가）',
       },
+      { korean: '누가 왔어요? 제가 왔어요.', spokenPronunciation: '[누가 와써요 제가 와써요]', chinese: '谁来了？是我来了。' },
     ],
     challengePromptZh: '造句：我喜欢韩国料理，但是不太能吃辣的菜。（练习用 은/는 做对比）',
     hintWords: [
@@ -59,6 +60,7 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
         spokenPronunciation: '[어제 명동에서 친구를 만나서 바블 머거써요]',
         chinese: '昨天在明洞见了朋友还吃了饭。',
       },
+      { korean: '도서관에 가서 도서관에서 공부해요.', spokenPronunciation: '[도서과네 가서 도서과네서 공부해요]', chinese: '我去图书馆，在那里学习。' },
     ],
     challengePromptZh: '造句：我周末常在安静的咖啡馆学习韩语。',
     hintWords: [
@@ -91,6 +93,7 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
         spokenPronunciation: '[오늘 저녀게 시간 괜차나요]',
         chinese: '今天晚上有空吗？',
       },
+      { korean: '저는 매일 일기를 써요.', spokenPronunciation: '[저는 매일 일기를 써요]', chinese: '我每天写日记。' },
     ],
     challengePromptZh: '造句：我每天晚上看韩剧练习听力。',
     hintWords: [
@@ -122,6 +125,7 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
         spokenPronunciation: '[내이른 오늘보다 날씨가 더 추울 꺼예요]',
         chinese: '明天天气大概会比今天更冷。',
       },
+      { korean: '내일은 비가 올 거예요.', spokenPronunciation: '[내이른 비가 올 꺼예요]', chinese: '明天可能会下雨。' },
     ],
     challengePromptZh: '造句：今年秋天我打算参加 TOPIK 考试。',
     hintWords: [
@@ -139,9 +143,9 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
     summary: '接在动词词干后，表达说话人自己的愿望；当主语是第三人称时，必须变为动词形态 -고 싶어하다。',
     conjugationRules: [
       { condition: '第一/二人称问句', formula: '动词词干 + 고 싶어요', example: '가고 싶어요, 배우고 싶어요' },
-      { condition: '第三人称陈述', formula: '动词词干 + 고 싶어해요', example: '친구가 한국에 가고 싶어해요' },
+      { condition: '第三人称陈述', formula: '动词词干 + 고 싶어 해요', example: '친구가 한국에 가고 싶어 해요' },
     ],
-    nuanceComparison: 'TOPIK 1级必考陷阱：第三人称（如 동생이）不能直接用 -고 싶어요，必须用 -고 싶어해요。',
+    nuanceComparison: 'TOPIK 1级必考陷阱：第三人称（如 동생이）不能直接用 -고 싶어요，必须用 -고 싶어 해요。',
     examples: [
       {
         korean: '한국어를 유창하게 말하고 싶어요.',
@@ -149,7 +153,7 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
         chinese: '我想流利地说韩语。',
       },
       {
-        korean: '동생은 여름방학에 제주도에 가고 싶어해요.',
+        korean: '동생은 여름방학에 제주도에 가고 싶어 해요.',
         spokenPronunciation: '[동생은 여름방하게 제주도에 가고 시퍼해요]',
         chinese: '弟弟暑假想去济州岛。',
       },
@@ -202,10 +206,11 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
     level: 'TOPIK 2级',
     summary: '连接两个分句：既可表示客观自然的原因（“因为……所以……”），也可表示同一主语紧密衔接的先后动作（“做了A然后做B”）。',
     conjugationRules: [
-      { condition: '前面不可加过去时 았/었', formula: '词干 + 아서 / 어서 / 해서', example: '늦어서 미안해요（不可说 늦었어서）' },
-      { condition: '后句不可用命令/共动句', formula: '后句只能接陈述或疑问', example: '비가 와서 집에 있었어요' },
+      { condition: 'ㅏ、ㅗ', formula: '词干 + 아서', example: '가다 → 가서' },
+      { condition: '其他元音', formula: '词干 + 어서', example: '먹다 → 먹어서' },
+      { condition: '하다', formula: '하다 → 해서', example: '늦게 출발해서' },
     ],
-    nuanceComparison: 'TOPIK I 核心考点：-아/어서 前不加时态、后不接 -(으)세요 / -(으)ㅂ시다；若后句是命令或建议必须换用 -(으)니까！',
+    nuanceComparison: '说明原因时，初学阶段建议把时态放到句末。表示先后动作时可以接请求，如 집에 가서 쉬세요。',
     examples: [
       {
         korean: '어제 너무 피곤해서 일찍 잤어요.',
@@ -217,6 +222,7 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
         spokenPronunciation: '[배콰저메 가서 친구 생일 선무를 싸써요]',
         chinese: '去了百货店买了朋友的生日礼物。',
       },
+      { korean: '먼저 가서 자리를 잡아 주세요.', spokenPronunciation: '[먼저 가서 자리를 자바 주세요]', chinese: '请先过去占个座。' },
     ],
     challengePromptZh: '造句：因为今天堵车，所以我晚到了十分钟。',
     hintWords: [
@@ -248,6 +254,7 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
         spokenPronunciation: '[시가니 업쓰니까 지하처를 타고 갑씨다]',
         chinese: '没时间了，咱们坐地铁去吧。',
       },
+      { korean: '비가 오니까 우산을 가져가세요.', spokenPronunciation: '[비가 오니까 우사늘 가져가세요]', chinese: '下雨了，请带把伞吧。' },
     ],
     challengePromptZh: '造句：因为这家店周末人很多，咱们提前预约吧。',
     hintWords: [
@@ -263,8 +270,9 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
     level: 'TOPIK 2级',
     summary: '表示假设尚未发生的情况，或某个反复出现的条件，常与副词 “만약（如果）” 搭配使用。',
     conjugationRules: [
-      { condition: '有收音（ㄹ 除外）', formula: '词干 + 으면', example: '시간이 있으면' },
-      { condition: '无收音或 ㄹ 收音', formula: '词干 + 면', example: '날씨가 좋으면, 한국에 살면' },
+      { condition: '一般收音', formula: '词干 + 으면', example: '좋다 → 좋으면' },
+      { condition: '无收音或 ㄹ', formula: '词干 + 면', example: '가다 → 가면 / 살다 → 살면' },
+      { condition: 'ㄷ 不规则', formula: 'ㄷ → ㄹ + 으면', example: '듣다 → 들으면' },
     ],
     nuanceComparison: '若要表达“要是……就好了”的愿望，可直接构成高频句型 “-(으)면 좋겠다”。',
     examples: [
@@ -278,6 +286,7 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
         spokenPronunciation: '[이번 시허메 꼭 합껴카면 조케써요]',
         chinese: '这次考试要是能顺利通过就好了。',
       },
+      { korean: '이 노래를 들으면 고향이 생각나요.', spokenPronunciation: '[이 노래를 드르면 고향이 생강나요]', chinese: '听到这首歌就会想起家乡。' },
     ],
     challengePromptZh: '造句：如果每天背十个单词，三个月后韩语实力会提高很多。',
     hintWords: [
@@ -309,6 +318,7 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
         spokenPronunciation: '[갑짜기 회의가 생겨서 저녁 약쏘게 갈 쑤 업께 돼써요]',
         chinese: '突然多了个会议，晚上的约会去不了了。',
       },
+      { korean: '여기서 표를 살 수 있어요?', spokenPronunciation: '[여기서 표를 살 쑤 이써요]', chinese: '在这里可以买票吗？' },
     ],
     challengePromptZh: '造句：在这里可以用手机扫码结账吗？',
     hintWords: [
@@ -324,8 +334,9 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
     level: 'TOPIK 2级',
     summary: '表达必须履行的义务、规则或为了达成目标而不得不做的事情；口语中常用 -아/어야 돼요，书面常用 -아/어야 합니다。',
     conjugationRules: [
-      { condition: '词干 ㅏ/ㅗ', formula: '词干 + 아야 하다/되다', example: '가야 돼요, 알아야 해요' },
-      { condition: '其他元音 / 하다', formula: '词干 + 어야 / 해야 하다', example: '연습해야 돼요' },
+      { condition: 'ㅏ、ㅗ', formula: '词干 + 아야 하다', example: '알다 → 알아야 해요' },
+      { condition: '其他元音', formula: '词干 + 어야 하다', example: '읽다 → 읽어야 해요' },
+      { condition: '하다', formula: '하다 → 해야 하다', example: '연습해야 돼요' },
     ],
     nuanceComparison: '否定“不必做”不是用 안，而是用 “-지 않아도 되다（不用……也行）”；禁止“绝对不可以做”用 “-(으)면 안 되다”。',
     examples: [
@@ -339,6 +350,7 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
         spokenPronunciation: '[신청 마가밀 저네 서류를 제출해야 함니다]',
         chinese: '必须在报名截止日前提交材料。',
       },
+      { korean: '오늘 안에 이 책을 다 읽어야 해요.', spokenPronunciation: '[오늘 아네 이 채글 다 일거야 해요]', chinese: '今天之内必须把这本书读完。' },
     ],
     challengePromptZh: '造句：想要通过 TOPIK 高级，必须每天坚持阅读新闻文章。',
     hintWords: [
@@ -435,6 +447,7 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
         spokenPronunciation: '[어제 그 영화를 봔는데 생각뽀다 훨씬 감동저기어써요]',
         chinese: '昨天看了那部电影，比想象中感人得多。',
       },
+      { korean: '지금 회의 중인데 나중에 전화해도 될까요?', spokenPronunciation: '[지금 회의 중인데 나중에 전화해도 될까요]', chinese: '我正在开会，稍后打电话可以吗？' },
     ],
     challengePromptZh: '造句：请问这件衣服还有大一号的尺码吗？（用 -는데 先铺垫）',
     hintWords: [
@@ -480,7 +493,8 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
     level: 'TOPIK 3-4级',
     summary: '用于阐述客观规律、生活哲理或理所当然的趋势，TOPIK II 中级阅读与大作文论证段极高频。',
     conjugationRules: [
-      { condition: '动词/形容词词干', formula: '词干 + 기 마련이다', example: '변하기 마련이다, 실수하기 마련이다' },
+      { condition: '动作', formula: '动词 + 기 마련이다', example: '변하다 → 변하기 마련이다' },
+      { condition: '性质', formula: '形容词 + 기 마련이다', example: '어렵다 → 어렵기 마련이다' },
     ],
     nuanceComparison: '和 “-게 되어 있다” 意思相近，但 -기 마련이다 带有更强的“人生常理、自然如此”的议论文语感。',
     examples: [
@@ -540,7 +554,8 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
     level: 'TOPIK 3-4级',
     summary: '表示并非单纯靠个人主观意志，而是顺应环境、机会或时间推移而自然达成的结果或状态变化。',
     conjugationRules: [
-      { condition: '动词/形容词词干', formula: '词干 + 게 되다', example: '알게 됐어요, 살게 됐어요, 좋아하게 됐어요' },
+      { condition: '现在', formula: '动词 + 게 되다', example: '알다 → 알게 돼요' },
+      { condition: '过去', formula: '动词 + 게 되었다', example: '살다 → 살게 됐어요' },
     ],
     nuanceComparison: '介绍自己为什么学韩语、怎么来到某家公司工作时，用 “한국 드라마를 보다가 한국어를 공부하게 됐어요” 比单纯过去时更自然委婉。',
     examples: [
@@ -665,8 +680,9 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
     level: 'TOPIK 5-6级',
     summary: '新闻报道、官方公告、TOPIK 53/54 作文中替代 “때문에” 的高级书面因果结构，多接名词或名词化短语。',
     conjugationRules: [
-      { condition: '有收音（ㄹ 除外）', formula: '名词 + 으로 인해(서) / 으로 인한 + 名词', example: '기후 변화로 인해, 스트레스로 인한 질병' },
-      { condition: '无收音或 ㄹ 收音', formula: '名词 + 로 인해(서) / 로 인한 + 名词', example: '사고로 인해, 과로로 인한 피로' },
+      { condition: '有收音（ㄹ 除外）', formula: '名词 + 으로 인해', example: '폭풍 → 폭풍으로 인해' },
+      { condition: '无收音或 ㄹ', formula: '名词 + 로 인해', example: '사고로 인해 / 폭설로 인해' },
+      { condition: '修饰名词', formula: '名词 + (으)로 인한 + 名词', example: '과로로 인한 피로' },
     ],
     nuanceComparison: '修饰后续名词时变为 “-(으)로 인한 N”（如 기후 변화로 인한 피해，由气候变化造成的损失），写作瞬间提档！',
     examples: [
@@ -756,7 +772,8 @@ export const EXTRA_TOPIK_GRAMMAR_LESSONS: GrammarLesson[] = [
     level: 'TOPIK 5-6级',
     summary: '汉字词“十常（十回里有八九回）”演变而来，用于警示如果疏忽大意，就极容易产生某种不良后果。',
     conjugationRules: [
-      { condition: '动词词干', formula: '动词词干 + 기 십상이다', example: '놓치기 십상이다, 오해를 사기 십상이다' },
+      { condition: '一般动词', formula: '词干 + 기 십상이다', example: '놓치다 → 놓치기 십상이다' },
+      { condition: 'ㄹ 收音', formula: '保留 ㄹ + 기 십상이다', example: '졸다 → 졸기 십상이다' },
     ],
     nuanceComparison: '与中性的 “-기 쉽다（容易）” 不同，-기 십상이다 几乎专门用于提醒负面风险或失误，语感地道高级。',
     examples: [

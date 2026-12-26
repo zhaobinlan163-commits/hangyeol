@@ -1,3 +1,5 @@
+import { grammarGoal } from '../utils/studyPlan';
+import { persistLearning } from '../utils/progressSync';
 import { useCallback, useEffect, useState } from 'react';
 import type {
   ChatMessage,
@@ -12,7 +14,7 @@ import type {
   VocabCard,
 } from '../types/learning';
 import { getTodayDateKey } from '../utils/korean';
-import { applyEbbinghausReview } from '../utils/ebbinghaus';
+import { applyEbbinghausReview, recordSessionAnswer } from '../utils/ebbinghaus';
 import {
   applyReviewResult,
   createVocabFromOfficialTopik,
@@ -88,15 +90,30 @@ function loadInitialCheckins(): Record<string, number> {
   }
 }
 
-function createDefaultDailyPlan(
+export function statsForToday(stats: DailyStats, today: string): DailyStats {
+  return stats.lastStudyDate === today ? stats : {
+    ...stats, lastStudyDate: today, todayReviewed: 0, todayXp: 0, todayPracticeSeconds: 0,
+  };
+}
+
+export function planForToday(plan: DailyVocabPlan, today: string): DailyVocabPlan {
+  return plan.dateKey === today ? plan : {
+    ...createDefaultDailyPlan(plan.dailyCount, plan.targetLevel, plan.grammarGoal), dateKey: today,
+  };
+}
+
+export function createDefaultDailyPlan(
   dailyCount = 15,
-  targetLevel: DailyTargetLevel = 'TOPIK 1级'
+  targetLevel: DailyTargetLevel = 'TOPIK 1级',
+  grammarCount = 2
 ): DailyVocabPlan {
   return {
     dateKey: getTodayDateKey(),
     dailyCount,
     targetLevel,
     drawNonce: 0,
+    grammarGoal: grammarGoal(grammarCount),
+    grammarDoneIds: [],
     drawnCardIds: [],
     stage1ConfirmedIds: [],
     stage1ForgottenIds: [],
@@ -165,12 +182,14 @@ function loadInitialDailyPlan(): DailyVocabPlan {
         : 15;
     const level: DailyTargetLevel = parsed.targetLevel || 'TOPIK 1级';
     if (parsed.dateKey !== today) {
-      return createDefaultDailyPlan(count, level);
+      return createDefaultDailyPlan(count, level, parsed.grammarGoal);
     }
     return {
       dateKey: today,
       dailyCount: count,
       targetLevel: level,
+      grammarGoal: grammarGoal(parsed.grammarGoal),
+      grammarDoneIds: Array.isArray(parsed.grammarDoneIds) ? parsed.grammarDoneIds : [],
       drawNonce: typeof parsed.drawNonce === 'number' ? parsed.drawNonce : 0,
       drawnCardIds: Array.isArray(parsed.drawnCardIds) ? parsed.drawnCardIds : [],
       stage1ConfirmedIds: Array.isArray(parsed.stage1ConfirmedIds) ? parsed.stage1ConfirmedIds : [],
@@ -202,49 +221,38 @@ function addUniqueId(list: string[], id: string): string[] {
 
 export function useLearningStore() {
   const [vocabCards, setVocabCards] = useState<VocabCard[]>(loadInitialVocab);
-  const [stats, setStats] = useState<DailyStats>(loadInitialStats);
-  const [dailyPlan, setDailyPlan] = useState<DailyVocabPlan>(loadInitialDailyPlan);
+  const [stats, updateStats] = useState<DailyStats>(loadInitialStats);
+  const [dailyPlan, updatePlan] = useState<DailyVocabPlan>(loadInitialDailyPlan);
+  // 页面跨午夜或从后台恢复时，第一次操作可能早于下一次计时。
+  const setStats = useCallback((change: (prev: DailyStats) => DailyStats) => {
+    const today = getTodayDateKey();
+    updateStats(prev => change(statsForToday(prev, today)));
+  }, []);
+  const setDailyPlan = useCallback((change: (prev: DailyVocabPlan) => DailyVocabPlan) => {
+    const today = getTodayDateKey();
+    updatePlan(prev => change(planForToday(prev, today)));
+  }, []);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(loadInitialChat);
   const [checkins, setCheckins] = useState<Record<string, number>>(loadInitialCheckins);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(VOCAB_STORAGE_KEY, JSON.stringify(vocabCards));
-    } catch {
-      // Ignore storage quota errors
-    }
+    persistLearning(VOCAB_STORAGE_KEY, vocabCards);
   }, [vocabCards]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(stats));
-    } catch {
-      // Ignore storage quota errors
-    }
+    persistLearning(STATS_STORAGE_KEY, stats);
   }, [stats]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(DAILY_PLAN_STORAGE_KEY, JSON.stringify(dailyPlan));
-    } catch {
-      // Ignore storage quota errors
-    }
+    persistLearning(DAILY_PLAN_STORAGE_KEY, dailyPlan);
   }, [dailyPlan]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(chatMessages.slice(-40)));
-    } catch {
-      // Ignore storage quota errors
-    }
+    persistLearning(CHAT_STORAGE_KEY, chatMessages.slice(-40));
   }, [chatMessages]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(CHECKIN_STORAGE_KEY, JSON.stringify(checkins));
-    } catch {
-      // Ignore storage quota errors
-    }
+    persistLearning(CHECKIN_STORAGE_KEY, checkins);
   }, [checkins]);
 
   // Active study duration tracker (ticks every second while page is visible)
@@ -252,6 +260,7 @@ export function useLearningStore() {
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         const today = getTodayDateKey();
+        updatePlan((prev) => planForToday(prev, today));
         setStats((prev) => ({
           ...prev,
           todayPracticeSeconds: (prev.todayPracticeSeconds || 0) + 1,
@@ -339,14 +348,15 @@ export function useLearningStore() {
       }
 
       setDailyPlan((prev) => ({
+        ...prev,
         dateKey: getTodayDateKey(),
         dailyCount: clamped,
         targetLevel: level,
         drawNonce: prev.drawNonce + 1,
         drawnCardIds: planCardIds,
-        stage1ConfirmedIds: resetStageProgress ? [] : prev.stage1ConfirmedIds,
+        stage1ConfirmedIds: prev.stage1ConfirmedIds,
         stage1ForgottenIds: resetStageProgress ? [] : prev.stage1ForgottenIds,
-        stage2ReviewedIds: resetStageProgress ? [] : prev.stage2ReviewedIds,
+        stage2ReviewedIds: prev.stage2ReviewedIds,
         stage3PassedIds: resetStageProgress ? [] : prev.stage3PassedIds,
         stage3FailedIds: resetStageProgress ? [] : prev.stage3FailedIds,
       }));
@@ -362,13 +372,13 @@ export function useLearningStore() {
   );
 
   const recordEbbinghausOutcome = useCallback(
-    (cardId: string, outcome: EbbinghausOutcome, stagePhase: DailyVocabStage) => {
+    (cardId: string, outcome: EbbinghausOutcome, stagePhase: DailyVocabStage, manual = false) => {
       const now = Date.now();
       const xpGain = outcome === 'remembered' ? 15 : outcome === 'vague' ? 10 : 5;
 
       setVocabCards((prev) =>
         prev.map((card) =>
-          card.id === cardId ? applyEbbinghausReview(card, outcome, now) : card
+          card.id === cardId ? recordSessionAnswer(card, outcome, stagePhase, now, manual) : card
         )
       );
 
@@ -558,7 +568,18 @@ export function useLearningStore() {
     setVocabCards((prev) => prev.filter((c) => c.id !== cardId));
   }, []);
 
+  const setLearningGoals = useCallback((grammar: number, minutes: number, xp: number) => {
+    setDailyPlan(prev => ({ ...prev, grammarGoal: grammarGoal(grammar) }));
+    setStats(prev => ({ ...prev, dailyMinutesGoal: minutes, dailyXpGoal: xp }));
+  }, [setDailyPlan, setStats]);
+
+  const completeGrammar = useCallback((id: string) => {
+    setDailyPlan(prev => ({ ...prev, grammarDoneIds: addUniqueId(prev.grammarDoneIds ?? [], id) }));
+    setStats(prev => ({ ...prev, readGrammarIds: addUniqueId(prev.readGrammarIds ?? [], id) }));
+  }, [setDailyPlan, setStats]);
+
   const markGrammarPracticed = useCallback((grammarId: string, score: number) => {
+    completeGrammar(grammarId);
     const xpGain = score >= 80 ? 25 : 12;
     setStats((prev) => {
       const already = prev.masteredGrammarIds.includes(grammarId);
@@ -574,7 +595,7 @@ export function useLearningStore() {
         todayReviewed: prev.todayReviewed + 1,
       };
     });
-  }, []);
+  }, [completeGrammar, setStats]);
 
   const awardActivityXp = useCallback((points: number) => {
     setStats((prev) => ({
@@ -592,7 +613,20 @@ export function useLearningStore() {
     setChatMessages([]);
   }, []);
 
+  const mergeCheckins = useCallback((remote: Record<string, number>) => {
+    setCheckins(local => {
+      const merged = { ...local };
+      for (const [day, seconds] of Object.entries(remote)) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(seconds) && seconds > (local[day] || 0)) {
+          merged[day] = seconds;
+        }
+      }
+      return merged;
+    });
+  }, []);
+
   return {
+    mergeCheckins,
     vocabCards,
     stats,
     dailyPlan,
@@ -610,6 +644,8 @@ export function useLearningStore() {
     addCustomVocab,
     importOfficialTopikWords,
     deleteVocabCard,
+    completeGrammar,
+    setLearningGoals,
     markGrammarPracticed,
     awardActivityXp,
     appendChatMessage,

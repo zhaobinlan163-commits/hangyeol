@@ -1,15 +1,14 @@
 import type { DailyStats } from '../types/learning';
-import { computeDailyOverview } from '../utils/dailyOverview';
+import { formatPracticeDuration } from '../utils/dailyOverview';
 
 interface DailyOverviewBarProps {
+  onStats: () => void;
   stats: DailyStats;
-  bloomedCount: number;
-  totalVocabCount: number;
+  learned: number;
+  wordGoal: number;
 }
 
-export function DailyOverviewBar({ stats }: DailyOverviewBarProps) {
-  const overview = computeDailyOverview(stats);
-
+export function DailyOverviewBar({ stats, learned, wordGoal, onStats }: DailyOverviewBarProps) {
   return (
     <section
       aria-label="每日学习概览"
@@ -17,7 +16,7 @@ export function DailyOverviewBar({ stats }: DailyOverviewBarProps) {
       className="bg-white border-b border-slate-200/80"
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-1.5">
-        <div className="grid grid-cols-3 gap-2 text-[11px] sm:text-xs text-slate-600">
+        <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 text-[11px] sm:text-xs text-slate-600">
           <span className="flex items-baseline justify-center gap-1 min-w-0">
             <span className="text-blue-700 font-medium shrink-0">XP</span>
             <span className="font-semibold text-slate-900 tabular-nums truncate">
@@ -25,9 +24,9 @@ export function DailyOverviewBar({ stats }: DailyOverviewBarProps) {
             </span>
           </span>
           <span className="flex items-baseline justify-center gap-1 min-w-0">
-            <span className="text-blue-700 font-medium shrink-0">词</span>
+            <span className="text-blue-700 font-medium shrink-0">初学</span>
             <span className="font-semibold text-slate-900 tabular-nums truncate">
-              {stats.todayReviewed}/{stats.dailyGoal}
+              {learned}/{wordGoal}
             </span>
           </span>
           <span className="flex items-baseline justify-center gap-1 min-w-0">
@@ -36,9 +35,10 @@ export function DailyOverviewBar({ stats }: DailyOverviewBarProps) {
               data-testid="daily-practice-duration"
               className="font-semibold text-slate-900 tabular-nums truncate"
             >
-              {overview.formattedDuration}
+              {formatPracticeDuration(stats.todayPracticeSeconds)}
             </span>
           </span>
+          <button type="button" onClick={onStats} className="font-semibold text-blue-700 px-1" aria-haspopup="dialog">统计</button>
         </div>
       </div>
     </section>

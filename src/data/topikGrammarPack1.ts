@@ -150,6 +150,7 @@ export const TOPIK_GRAMMAR_PACK_1: GrammarLesson[] = [
         spokenPronunciation: '[조금만 기다리세요]',
         chinese: '请稍等一下。',
       },
+      { korean: '어디에 사세요?', spokenPronunciation: '[어디에 사세요]', chinese: '您住在哪里？' },
     ],
     challengePromptZh: '造句：请慢慢说。',
     hintWords: [
@@ -320,10 +321,10 @@ export const TOPIK_GRAMMAR_PACK_1: GrammarLesson[] = [
     level: 'TOPIK 1级',
     summary: '表示方向（往……）、手段/工具（用……）、材料（用……做的）。',
     conjugationRules: [
-      { condition: '有收音（ㄹ除外）', formula: '名词 + -으로', example: '버스 → 버스으로 (X) → 버스로' },
+      { condition: '有收音（ㄹ除外）', formula: '名词 + -으로', example: '트럭 → 트럭으로' },
       { condition: '无收音或ㄹ收音', formula: '名词 + -로', example: '지하철로 / 연필로' },
     ],
-    nuanceComparison: '-에 只表目的地（学校에 가다），-로 强调方向或路径（학교로 가다＝朝学校方向去），也表手段（지하철로）。',
+    nuanceComparison: '학교에 가다 指目的地，학교로 가다 强调方向。表示工具也用 로，如 버스로。',
     examples: [
       {
         korean: '지하철로 회사에 가요.',
@@ -335,6 +336,7 @@ export const TOPIK_GRAMMAR_PACK_1: GrammarLesson[] = [
         spokenPronunciation: '[이 빵은 싸로 만드러써요]',
         chinese: '这个面包是用米做的。',
       },
+      { korean: '연필로 이름을 쓰세요.', spokenPronunciation: '[연필로 이르믈 쓰세요]', chinese: '请用铅笔写名字。' },
     ],
     challengePromptZh: '造句：请用韩语说。',
     hintWords: [
@@ -395,6 +397,7 @@ export const TOPIK_GRAMMAR_PACK_1: GrammarLesson[] = [
         spokenPronunciation: '[비가 오고 이써요. 우산 챙기세요]',
         chinese: '正在下雨，记得带伞。',
       },
+      { korean: '지금 창문을 열고 있어요.', spokenPronunciation: '[지금 창무늘 열고 이써요]', chinese: '我正在开窗。' },
     ],
     challengePromptZh: '造句：我正在等朋友。',
     hintWords: [
@@ -425,6 +428,7 @@ export const TOPIK_GRAMMAR_PACK_1: GrammarLesson[] = [
         spokenPronunciation: '[강아지가 문 아페 안자 이써요]',
         chinese: '小狗坐在门口。',
       },
+      { korean: '불이 켜져 있어요.', spokenPronunciation: '[부리 켜져 이써요]', chinese: '灯亮着。' },
     ],
     challengePromptZh: '造句：灯亮着。',
     hintWords: [
@@ -435,13 +439,14 @@ export const TOPIK_GRAMMAR_PACK_1: GrammarLesson[] = [
   },
   {
     id: 'g2-ass-eoss',
-    pattern: '-았/었었-',
+    pattern: '-았었/었었-',
     titleZh: '过去完成与回忆',
     level: 'TOPIK 2级',
     summary: '表示更早的过去，或「曾经……但现在不是了」，常带遗憾或对比。',
     conjugationRules: [
-      { condition: '有收音（ㅏ/ㅗ 除外）', formula: '词干 + -았었-', example: '먹다 → 먹었었어요' },
-      { condition: '无收音', formula: '词干 + -었었-', example: '가다 → 갔었어요' },
+      { condition: 'ㅏ、ㅗ', formula: '词干 + 았었어요', example: '가다 → 갔었어요' },
+      { condition: '其他元音', formula: '词干 + 었었어요', example: '먹다 → 먹었었어요' },
+      { condition: '하다', formula: '하다 → 했었어요', example: '일하다 → 일했었어요' },
     ],
     nuanceComparison: '「갔어요」只是过去；「갔었어요」是去过（现在不在那儿）。「한국에 갔었어요」＝去过韩国，「한국에 갔어요」＝去了韩国。',
     examples: [
@@ -456,12 +461,9 @@ export const TOPIK_GRAMMAR_PACK_1: GrammarLesson[] = [
         chinese: '以前在这儿住过。',
       },
     ],
-    challengePromptZh: '造句：我以前是老师。',
-    hintWords: [
-      { kr: '예전에', zh: '以前' },
-      { kr: '선생님', zh: '老师' },
-    ],
-    sampleAnswerKr: '예전에는 제가 선생님이었어요.',
+    challengePromptZh: '造句：我以前在学校工作过。',
+    hintWords: [{ kr: '학교', zh: '学校' }, { kr: '일하다', zh: '工作' }],
+    sampleAnswerKr: '예전에는 학교에서 일했었어요.',
   },
   {
     id: 'g2-get',
@@ -516,6 +518,7 @@ export const TOPIK_GRAMMAR_PACK_1: GrammarLesson[] = [
         spokenPronunciation: '[내일 다시 전화드릴게요]',
         chinese: '明天再给您打电话。',
       },
+      { korean: '제가 먼저 전화할게요.', spokenPronunciation: '[제가 먼저 전화할께요]', chinese: '我会先给你打电话的。' },
     ],
     challengePromptZh: '造句：我先去占座位。',
     hintWords: [
@@ -637,6 +640,7 @@ export const TOPIK_GRAMMAR_PACK_1: GrammarLesson[] = [
         spokenPronunciation: '[내일 내도 돼요]',
         chinese: '明天交也可以。',
       },
+      { korean: '여기서 사진을 찍어도 돼요?', spokenPronunciation: '[여기서 사지늘 찌거도 돼요]', chinese: '可以在这里拍照吗？' },
     ],
     challengePromptZh: '造句：可以开窗吗？',
     hintWords: [
@@ -667,6 +671,7 @@ export const TOPIK_GRAMMAR_PACK_1: GrammarLesson[] = [
         spokenPronunciation: '[걱쩡하지 마세요]',
         chinese: '别担心。',
       },
+      { korean: '이 문을 열면 안 돼요.', spokenPronunciation: '[이 무늘 열면 안 돼요]', chinese: '不能打开这扇门。' },
     ],
     challengePromptZh: '造句：别迟到。',
     hintWords: [

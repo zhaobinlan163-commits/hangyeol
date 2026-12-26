@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { hasUnsavedProgress } from './utils/progressSync';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { AlertCircle, Info, KeyRound, X } from 'lucide-react';
 import type { ActiveTab } from './types/learning';
 import { hasUserApiKey } from './utils/api';
@@ -16,8 +17,12 @@ import { GrammarWorkshopView } from './components/GrammarWorkshopView';
 import { VideoAnalyzerView } from './components/VideoAnalyzerView';
 import { NotesView } from './components/NotesView';
 
+const StudyDashboard = lazy(() => import('./components/StudyDashboard'));
+
 export default function App() {
+  const [dashboardOpen,setDashboardOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('vocab');
+  const [dailyGrammarId, setDailyGrammarId] = useState<string>();
   const [reviewLaunchTrigger, setReviewLaunchTrigger] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aiConfigured, setAiConfigured] = useState(() => hasUserApiKey());
@@ -31,6 +36,7 @@ export default function App() {
     dailyPlan,
     chatMessages,
     checkins,
+    mergeCheckins,
     todayCheckinSeconds,
     checkinTargetSeconds,
     setDailyVocabConfig,
@@ -43,6 +49,8 @@ export default function App() {
     addCustomVocab,
     importOfficialTopikWords,
     deleteVocabCard,
+    completeGrammar,
+    setLearningGoals,
     markGrammarPracticed,
     awardActivityXp,
     appendChatMessage,
@@ -62,35 +70,13 @@ export default function App() {
 
   const gardenSummary = useMemo(() => computeGardenSummary(vocabCards), [vocabCards]);
 
-  // 云端自动同步：指纹变化后静默上传（含打卡日历与每日练习时长）
-  const syncVersion = useMemo(
-    () =>
-      [
-        vocabCards.length,
-        stats.xp,
-        stats.todayReviewed,
-        Math.floor(todayCheckinSeconds / 60),
-        Object.keys(checkins).length,
-        chatMessages.length,
-        dailyPlan.drawnCardIds.length,
-        dailyPlan.stage1ConfirmedIds.length,
-        dailyPlan.stage3PassedIds.length,
-        notes.length,
-      ].join('|'),
-    [
-      vocabCards.length,
-      stats.xp,
-      stats.todayReviewed,
-      todayCheckinSeconds,
-      checkins,
-      chatMessages.length,
-      dailyPlan.drawnCardIds.length,
-      dailyPlan.stage1ConfirmedIds.length,
-      dailyPlan.stage3PassedIds.length,
-      notes.length,
-    ]
-  );
-  useAutoSync(syncVersion);
+  // 内容编辑也触发同步，计时器按分钟触发，避免每秒重置防抖。
+  const [practiceVersion, setPracticeVersion] = useState(0);
+  const syncVersion = useMemo(() => ({}), [
+    practiceVersion, vocabCards, notes, chatMessages, dailyPlan, stats.xp, stats.todayReviewed,
+    stats.masteredGrammarIds, stats.readGrammarIds, stats.dailyXpGoal, stats.dailyMinutesGoal, stats.lastStudyDate, Math.floor(todayCheckinSeconds / 60),
+  ]);
+  const syncWarning = useAutoSync(syncVersion, mergeCheckins);
 
   const handleStartDailyReview = () => {
     setActiveTab('vocab');
@@ -101,11 +87,21 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#F7F8FA] text-slate-900">
       <TopBar
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={tab => {
+          setDailyGrammarId(undefined);
+          if (tab !== 'vocab') setReviewLaunchTrigger(0);
+          setActiveTab(tab);
+        }}
         onStartDailyReview={handleStartDailyReview}
         onOpenSettings={() => setSettingsOpen(true)}
         dueCount={gardenSummary.dueCount}
       />
+
+      {(syncWarning || hasUnsavedProgress()) && (
+        <button type="button" className="bg-amber-50 px-3 py-2 text-sm text-amber-900" onClick={() => setSettingsOpen(true)}>
+          {hasUnsavedProgress() ? '本机保存失败，请立即导出' : syncWarning} · 设置
+        </button>
+      )}
 
       {!aiConfigured && (
         <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3">
@@ -127,10 +123,15 @@ export default function App() {
         </div>
       )}
 
+      {dashboardOpen && <Suspense fallback={<p role="status">加载中…</p>}>
+        <StudyDashboard cards={vocabCards} known={gardenSummary.bloomedCount} stats={stats}
+          days={checkins} close={() => setDashboardOpen(false)} />
+      </Suspense>}
       <DailyOverviewBar
+        onStats={() => setDashboardOpen(true)}
         stats={stats}
-        bloomedCount={gardenSummary.bloomedCount}
-        totalVocabCount={gardenSummary.total}
+        learned={new Set(dailyPlan.stage1ConfirmedIds).size}
+        wordGoal={dailyPlan.dailyCount}
       />
 
       {audioNotice && !audioError && (
@@ -189,10 +190,18 @@ export default function App() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-5">
         {activeTab === 'vocab' && (
           <VocabGardenView
+            onPracticeSaved={() => setPracticeVersion(v => v + 1)}
             cards={vocabCards}
             stats={stats}
             dailyPlan={dailyPlan}
             autoLaunchTrigger={reviewLaunchTrigger}
+            onSetGoals={setLearningGoals}
+            onDailyGrammar={id => {
+              setReviewLaunchTrigger(0);
+              setDailyGrammarId(id);
+              setActiveTab('grammar');
+              window.scrollTo(0, 0);
+            }}
             speakKorean={speakKorean}
             isKeyPlaying={isKeyPlaying}
             isKeyLoading={isKeyLoading}
@@ -202,7 +211,6 @@ export default function App() {
             onRecordReview={recordVocabReview}
             onUpdateMem={updateVocabMem}
             onAddCustomVocab={addCustomVocab}
-            hasWordInGarden={hasWordInGarden}
             onImportOfficialTopikWords={importOfficialTopikWords}
             onDeleteCard={deleteVocabCard}
             checkins={checkins}
@@ -227,6 +235,14 @@ export default function App() {
 
         {activeTab === 'grammar' && (
           <GrammarWorkshopView
+            initialGrammarId={dailyGrammarId}
+            doneIds={dailyPlan.grammarDoneIds ?? []}
+            onRead={completeGrammar}
+            onPlan={() => {
+              setDailyGrammarId(undefined);
+              setActiveTab('vocab');
+              window.scrollTo(0, 0);
+            }}
             masteredGrammarIds={stats.masteredGrammarIds}
             speakKorean={speakKorean}
             isKeyLoading={isKeyLoading}
@@ -305,7 +321,7 @@ export default function App() {
         </div>
       </footer>
 
-      <AiSettingsDialog
+      <AiSettingsDialog syncWarning={syncWarning}
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         onSaved={() => setAiConfigured(hasUserApiKey())}

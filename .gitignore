@@ -17,3 +17,7 @@ data/progress/
 *.url
 .edge-*/
 *.png
+
+# Downloaded learning backups
+hangyeol-progress-*.json
+hangyeol-legacy-*.json

@@ -1,3 +1,7 @@
+import { enrichWord, matchesWord } from './src/services/wordbook';
+import type { OfficialTopikWord as OfficialTopikEntry } from './src/types/learning';
+import { maxProgressBytes } from './src/utils/progressSync';
+import { cleanPayload, progressStore, secureCode } from './src/services/progressStore';
 import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'fs';
@@ -63,23 +67,6 @@ interface TtsCacheEntry {
 const ttsMemoryCache = new Map<string, TtsCacheEntry>();
 const MAX_TTS_CACHE_ITEMS = 300;
 
-interface OfficialTopikEntry {
-  id: string;
-  korean: string;
-  meaningZh: string;
-  english: string;
-  pos: string;
-  level: string;
-  levelNum: number;
-  chapter: number;
-  hanja: string;
-  spokenPronunciation: string;
-  isOfficialTopik: boolean;
-  officialGrade: string;
-  freqRank: number;
-  collocation: string;
-  memriseTip: string;
-}
 
 function loadOfficialTopikBook(): OfficialTopikEntry[] {
   const candidates = [
@@ -91,7 +78,7 @@ function loadOfficialTopikBook(): OfficialTopikEntry[] {
       try {
         const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as OfficialTopikEntry[];
         if (Array.isArray(parsed)) {
-          return parsed;
+          return parsed.map(enrichWord);
         }
       } catch (err) {
         console.error('Failed to parse official TOPIK book:', err);
@@ -236,44 +223,31 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
   runWithAiConfig({ apiKey: apiKey || undefined, model: model || undefined, baseUrl }, next);
 });
 
-// 学习进度云存档（朋友间共用，靠「存档码」区分；无鉴权，别用真密码）
-const PROGRESS_DIR = path.resolve(__dirname, 'data/progress');
-const PROGRESS_CODE_RE = /^[A-Za-z0-9_-]{4,32}$/;
-const MAX_PROGRESS_BYTES = 4 * 1024 * 1024;
+// 存档码只放请求头。旧地址仅供本地读取历史文件。
+const progress = progressStore(path.resolve(__dirname, 'data/progress'));
 
-app.get('/api/progress/:code', (req: Request, res: Response) => {
-  const code = String(req.params.code || '');
-  if (!PROGRESS_CODE_RE.test(code)) {
-    return res.status(400).json({ error: '存档码需为 4–32 位字母、数字、下划线或短横线。' });
-  }
-  const file = path.join(PROGRESS_DIR, `${code}.json`);
-  if (!fs.existsSync(file)) {
-    return res.json({ exists: false, data: null });
+
+app.all(['/api/progress', '/api/progress/:code'], async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const code = req.get('x-progress-code') || req.params.code || '';
+  const legacy = !progress.persistent && /^[A-Za-z0-9_-]{4,32}$/.test(code);
+  if (!legacy && (req.params.code || !secureCode.test(code))) {
+    return res.status(400).json({ error: '请生成新码或使用完整同步码。' });
   }
   try {
-    const raw = fs.readFileSync(file, 'utf8');
-    return res.json({ exists: true, data: JSON.parse(raw) });
+    if (req.method === 'GET') return res.json(await progress.read(code));
+    if (req.method !== 'POST' || req.params.code) return res.sendStatus(405);
+    const expected = req.get('x-progress-revision');
+    const data = cleanPayload(req.body);
+    if (!data || !expected) return res.status(400).json({ error: '存档不完整' });
+    if (Buffer.byteLength(JSON.stringify(data)) > maxProgressBytes) {
+      return res.status(413).json({ error: '存档过大，请先导出。' });
+    }
+    const revision = await progress.write(code, expected, data);
+    if (!revision) return res.status(409).json({ error: '云端已更新，请同步。' });
+    return res.json({ ok: true, revision, savedAt: new Date().toISOString() });
   } catch {
-    return res.status(500).json({ error: '存档读取失败，请重试。' });
-  }
-});
-
-app.post('/api/progress/:code', (req: Request, res: Response) => {
-  const code = String(req.params.code || '');
-  if (!PROGRESS_CODE_RE.test(code)) {
-    return res.status(400).json({ error: '存档码需为 4–32 位字母、数字、下划线或短横线。' });
-  }
-  const data = (req.body || {}) as Record<string, unknown>;
-  const serialized = JSON.stringify(data);
-  if (serialized.length > MAX_PROGRESS_BYTES) {
-    return res.status(413).json({ error: '进度数据过大，无法保存。' });
-  }
-  try {
-    fs.mkdirSync(PROGRESS_DIR, { recursive: true });
-    fs.writeFileSync(path.join(PROGRESS_DIR, `${code}.json`), serialized, 'utf8');
-    return res.json({ ok: true, savedAt: new Date().toISOString() });
-  } catch {
-    return res.status(500).json({ error: '存档写入失败，请重试。' });
+    return res.status(503).json({ error: '云存档暂不可用，本地进度保留。' });
   }
 });
 
@@ -308,6 +282,13 @@ app.post('/api/ai/verify', async (_req: Request, res: Response) => {
 });
 
 // 0. Official TOPIK 1–6 Wordbook API (4,056 indexed words)
+const gradeWords = Array.from({length:6}, (_,index) =>
+  OFFICIAL_TOPIK_WORDS.filter(word => word.levelNum === index + 1).map(word => word.korean.trim()));
+
+app.get('/api/topik/grade-words', (_req: Request, res: Response) => {
+  res.json(gradeWords);
+});
+
 app.get('/api/topik/stats', (_req: Request, res: Response) => {
   return res.json(OFFICIAL_TOPIK_STATS);
 });
@@ -322,16 +303,19 @@ app.get('/api/topik/words', (req: Request, res: Response) => {
   const filtered = OFFICIAL_TOPIK_WORDS.filter((w) => {
     if (level !== 'all' && w.level !== level) return false;
     if (officialOnly && !w.isOfficialTopik) return false;
-    if (!q) return true;
-    return (
-      w.korean.toLowerCase().includes(q) ||
-      w.meaningZh.toLowerCase().includes(q) ||
-      w.hanja.toLowerCase().includes(q) ||
-      w.english.toLowerCase().includes(q) ||
-      w.memriseTip.toLowerCase().includes(q)
-    );
+    if (req.query.pos && req.query.pos !== w.pos) return false;
+    if (req.query.phrases === 'true' && !w.collocation) return false;
+    return matchesWord(w, q);
   });
 
+  // Sample a filtered copy only. Daily draw order stays unchanged.
+  if (req.query.sample === 'practice') {
+    for (let i = 0; i < Math.min(pageSize, filtered.length); i++) {
+      const j = i + Math.floor(Math.random() * (filtered.length - i));
+      [filtered[i], filtered[j]] = [filtered[j], filtered[i]];
+    }
+    res.setHeader('Cache-Control', 'no-store');
+  }
   const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, totalPages);

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { WordButton } from './WordButton';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -10,7 +11,8 @@ import {
   Plus,
   Search,
 } from 'lucide-react';
-import type { OfficialTopikWord, TopikBookStats } from '../types/learning';
+import { isPendingLearn } from '../utils/ebbinghaus';
+import type { OfficialTopikWord, TopikBookStats, VocabCard } from '../types/learning';
 import { safeFetchJson } from '../utils/api';
 import { KoreanReadButton } from './KoreanReadButton';
 
@@ -18,7 +20,7 @@ interface TopikWordbookBrowserProps {
   speakKorean: (text: string, opts?: { slow?: boolean }) => Promise<void>;
   isKeyLoading: (text: string, slow?: boolean) => boolean;
   isKeyPlaying: (text: string, slow?: boolean) => boolean;
-  hasWordInGarden: (koreanOrLemma: string) => boolean;
+  cards: VocabCard[];
   onImportWords: (words: OfficialTopikWord[]) => number;
   onSwitchToGarden: () => void;
 }
@@ -47,13 +49,21 @@ export function TopikWordbookBrowser({
   speakKorean,
   isKeyLoading,
   isKeyPlaying,
-  hasWordInGarden,
+  cards,
   onImportWords,
   onSwitchToGarden,
 }: TopikWordbookBrowserProps) {
+  const local = useMemo(() => {
+    const index = new Map<string, VocabCard>();
+    for (const card of cards) index.set(card.lemma, card);
+    for (const card of cards) index.set(card.korean, card);
+    return index;
+  }, [cards]);
   const [stats, setStats] = useState<TopikBookStats | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<string>('all');
   const [officialOnly, setOfficialOnly] = useState(false);
+  const [pos, setPos] = useState('');
+  const [phrases, setPhrases] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -90,34 +100,37 @@ export function TopikWordbookBrowser({
   }, [searchInput]);
 
   // Fetch paginated words whenever filters change
-  const fetchWords = useCallback(async () => {
+  const fetchWords = useCallback(async (signal = new AbortController().signal) => {
     setIsLoading(true);
     setLoadError(null);
     try {
       const params = new URLSearchParams({
         level: selectedLevel,
-        q: debouncedQuery,
+        q: debouncedQuery, pos, phrases: String(phrases),
         officialOnly: officialOnly ? 'true' : 'false',
         page: String(page),
         pageSize: String(PAGE_SIZE),
       });
       const data = await safeFetchJson<TopikWordsResponse>(
         `/api/topik/words?${params.toString()}`,
-        undefined,
+        { signal },
         '加载官方 TOPIK 词书失败'
       );
+      if (signal.aborted) return;
       setItems(data.items || []);
       setTotalMatches(data.total || 0);
       setTotalPages(Math.max(1, data.totalPages || 1));
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : '加载词书失败，请检查网络连接。');
+      if (!signal.aborted) setLoadError(err instanceof Error ? err.message : '加载词书失败，请检查网络连接。');
     } finally {
-      setIsLoading(false);
+      if (!signal.aborted) setIsLoading(false);
     }
-  }, [selectedLevel, debouncedQuery, officialOnly, page]);
+  }, [selectedLevel, debouncedQuery, officialOnly, page, pos, phrases]);
 
   useEffect(() => {
-    void fetchWords();
+    const controller = new AbortController();
+    void fetchWords(controller.signal);
+    return () => controller.abort();
   }, [fetchWords]);
 
   const handleSelectLevel = (levelId: string) => {
@@ -139,18 +152,18 @@ export function TopikWordbookBrowser({
     }
   };
 
-  const unimportedOnPage = items.filter((w) => !hasWordInGarden(w.korean));
+  const unimportedOnPage = items.filter((w) => !local.has(w.korean));
 
   const handleBatchImportPage = () => {
     if (unimportedOnPage.length === 0) return;
     const added = onImportWords(unimportedOnPage);
     if (added > 0) {
-      setImportNotice(`已批量导入本页 ${added} 个 TOPIK 新词到你的复习花园，可随时开启间隔重复背诵！`);
+      setImportNotice(`已加入 ${added} 词`);
     }
   };
 
   return (
-    <section aria-label="TOPIK 官方大纲词书" className="space-y-6">
+    <section aria-label="TOPIK 分级词库" className="space-y-6">
       {/* Header Summary Card */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-6 border-b border-slate-100">
@@ -158,7 +171,7 @@ export function TopikWordbookBrowser({
             <p className="text-xs font-medium text-blue-700 flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>
-                国立国语院 (NIKL) + TOPIK 1–6级官方分级词表 · 共{' '}
+                TOPIK 1–6级 · 共{' '}
                 <strong className="tabular-nums font-semibold">
                   {stats ? stats.total.toLocaleString() : '4,056'}
                 </strong>{' '}
@@ -166,14 +179,13 @@ export function TopikWordbookBrowser({
               </span>
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-              TOPIK 1–6级官方完整词书
+              分级词库
             </h1>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              完整覆盖初级（TOPIK 1–2级）、中级（TOPIK 3–4级）与高级（TOPIK 5–6级）高频词汇，含中韩双语释义、汉字词源、音变读音与固定搭配。点击任意词汇可直接试听常速/慢速发音，或批量导入到你的忆术家复习花园。
-            </p>
+
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <WordButton title={'词汇讲义-第'+page+'页'} label="导出本页" disabled={isLoading || !items.length} entries={w=>w.vocabularyEntries(items)} />
             <button
               type="button"
               disabled={unimportedOnPage.length === 0 || isLoading}
@@ -243,12 +255,26 @@ export function TopikWordbookBrowser({
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="搜索韩语单词、中文释义、汉字词（如：후배 / 经济 / 習慣）……"
+                placeholder="韩语、释义、读音、搭配"
                 className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-blue-600"
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
+              <select aria-label="词性" value={pos} className="rounded-lg border border-slate-200 p-2" onChange={e => {
+                setPos(e.target.value);
+                setPage(1);
+              }}>
+                <option value="">全部词性</option>
+                {['名词','动词','形容词','副词','惯用表达','代词','依存名词','冠词','数词','感叹词','助词','词缀','词尾']
+                  .map(value => <option key={value}>{value}</option>)}
+              </select>
+              <label className="inline-flex items-center gap-1">
+                <input type="checkbox" checked={phrases} onChange={e => {
+                  setPhrases(e.target.checked);
+                  setPage(1);
+                }} />有搭配
+              </label>
               <label className="inline-flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -257,7 +283,7 @@ export function TopikWordbookBrowser({
                   className="w-4 h-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600 cursor-pointer"
                 />
                 <span>
-                  仅看 NIKL/TOPIK 官方核验高频词 (
+                  仅大纲标记 (
                   <span className="tabular-nums font-medium">
                     {stats ? stats.officialCount.toLocaleString() : '2,143'}
                   </span>
@@ -334,7 +360,10 @@ export function TopikWordbookBrowser({
           data-testid="topik-official-grid"
         >
           {items.map((word) => {
-            const inGarden = hasWordInGarden(word.korean);
+            const inGarden = local.get(word.korean);
+            const status = !inGarden ? '' : isPendingLearn(inGarden) ? '待初学'
+              : inGarden.nextReviewAt <= Date.now() ? '待复习'
+              : inGarden.isForgotten ? '需巩固' : inGarden.stage === 5 ? '已掌握' : '学习中';
             return (
               <article
                 key={word.id}
@@ -404,19 +433,19 @@ export function TopikWordbookBrowser({
                     </div>
                   )}
 
-                  {word.memriseTip && (
+                  {word.memriseTip && !word.collocation && (
                     <p className="text-xs text-slate-600 leading-relaxed">{word.memriseTip}</p>
                   )}
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
                   <span className="text-[11px] text-slate-400 tabular-nums">
-                    第 {word.chapter} 课{word.freqRank > 0 ? ` · 词频 #${word.freqRank}` : ''}
+                    第 {word.chapter} 课{word.freqRank > 0 && word.freqRank !== 9999 ? ` · 词频 #${word.freqRank}` : ''}
                   </span>
                   {inGarden ? (
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                       <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                      已在复习花园
+                      {status}
                     </span>
                   ) : (
                     <button
@@ -425,7 +454,7 @@ export function TopikWordbookBrowser({
                       className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                      加入背词计划
+                      加入
                     </button>
                   )}
                 </div>

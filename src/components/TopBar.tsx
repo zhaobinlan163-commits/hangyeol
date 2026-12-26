@@ -32,7 +32,7 @@ export function TopBar({
           type="button"
           onClick={() => onSelectTab('vocab')}
           aria-label="한결 HanGyeol"
-          className="flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer rounded"
+          className="max-[356px]:hidden flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer rounded"
         >
           <img
             src="/icon-192.png"
@@ -56,7 +56,7 @@ export function TopBar({
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => onSelectTab(item.id)}
-                className={`px-1.5 py-1 text-[11px] rounded-md whitespace-nowrap transition-colors cursor-pointer ${
+                className={`min-h-10 min-w-9 px-1.5 py-1 text-xs rounded-md whitespace-nowrap transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-blue-50 text-blue-700 font-semibold'
                     : 'text-slate-600'

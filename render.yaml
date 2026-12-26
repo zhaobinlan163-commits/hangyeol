@@ -6,7 +6,7 @@ services:
     region: singapore
     branch: main
     # 必须带 --include=dev：构建需要 vite 与 esbuild（devDependency）
-    buildCommand: npm install --include=dev && npm run build
+    buildCommand: npm ci --include=dev && npm run lint && npm test && npm run build
     # 构建产物 server.mjs 是打包后的 ESM，不依赖 Node 的 TS 运行时
     startCommand: NODE_ENV=production node server.mjs
     healthCheckPath: /api/health

@@ -1,3 +1,5 @@
+import { historyKey, encodeHistory, decodeHistory, validateHistory } from './practiceHistory';
+import { saveBase } from './progressCache';
 /**
  * 学习进度的本地收集 / 云端上传与恢复。
  * 词表、统计、每日计划、聊天、打卡日历、笔记本都在这份 payload 里。
@@ -10,6 +12,7 @@ export const PROGRESS_KEYS = [
   'hangyeol_daily_plan_v1',
   'hangyeol_checkin_v1',
   'hangyeol_notes_v1',
+  'hangyeol_practice_v1',
 ] as const;
 
 export const PROGRESS_CODE_KEY = 'hangyeol_progress_code_v1';
@@ -64,6 +67,19 @@ export function setAutoSyncEnabled(enabled: boolean): void {
   }
 }
 
+// A quota failure must not silently upload an older browser snapshot.
+const unsaved = new Map<typeof PROGRESS_KEYS[number], unknown>();
+export const hasUnsavedProgress = () => unsaved.size > 0;
+
+export function persistLearning(key: typeof PROGRESS_KEYS[number], value: unknown) {
+  try {
+    window.localStorage.setItem(key, key === historyKey ? encodeHistory(validateHistory(value)) : JSON.stringify(value));
+    unsaved.delete(key);
+  } catch {
+    unsaved.set(key, value);
+  }
+}
+
 export function collectProgress(): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     exportedAt: new Date().toISOString(),
@@ -72,115 +88,108 @@ export function collectProgress(): Record<string, unknown> {
   };
   for (const key of PROGRESS_KEYS) {
     try {
+      if (unsaved.has(key)) {
+        payload[key] = unsaved.get(key);
+        continue;
+      }
       const raw = window.localStorage.getItem(key);
       if (!raw) continue;
-      payload[key] = JSON.parse(raw);
+      payload[key] = key === historyKey ? decodeHistory(raw) : JSON.parse(raw);
     } catch {
-      // 跳过损坏的键
+      throw new Error('本机数据读取失败，已停止导出或上传。');
     }
   }
   return payload;
 }
 
 export function applyProgress(payload: Record<string, unknown>): number {
-  let restored = 0;
-  for (const key of PROGRESS_KEYS) {
+  // Release space before expanding another section. Rollback uses reverse order.
+  const entries = PROGRESS_KEYS.filter(key => payload[key] !== undefined);
+  const storage = window.localStorage;
+  const previous = entries.map(key => storage.getItem(key));
+  const values = entries.map(key => {
     const value = payload[key];
-    if (value === undefined) continue;
-    try {
-      window.localStorage.setItem(key, JSON.stringify(value));
-      restored += 1;
-    } catch {
-      // ignore
+    const list = ['hangyeol_practice_v1','hangyeol_vocab_v1', 'hangyeol_notes_v1', 'hangyeol_chat_v1'].includes(key);
+    if (!value || typeof value !== 'object' || Array.isArray(value) !== list ||
+        (Array.isArray(value) && value.some(item => !item || typeof item !== 'object'))) {
+      throw new Error('存档格式错误');
     }
-  }
-  return restored;
-}
-
-export async function uploadProgress(code: string): Promise<{ savedAt?: string; error?: string }> {
-  const res = await fetch(`/api/progress/${encodeURIComponent(code)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(collectProgress()),
+    return key === historyKey ? encodeHistory(validateHistory(value)) : JSON.stringify(value);
   });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; savedAt?: string; error?: string };
-  if (!res.ok || !data.ok) return { error: data.error || `HTTP ${res.status}` };
-  return { savedAt: data.savedAt };
-}
-
-export async function downloadProgress(
-  code: string
-): Promise<{ exists: boolean; data?: Record<string, unknown> | null; error?: string }> {
-  const res = await fetch(`/api/progress/${encodeURIComponent(code)}`);
-  const data = (await res.json().catch(() => ({}))) as {
-    exists?: boolean;
-    data?: Record<string, unknown> | null;
-    error?: string;
-  };
-  if (!res.ok) return { exists: false, error: data.error || `HTTP ${res.status}` };
-  return { exists: Boolean(data.exists), data: data.data ?? null };
-}
-
-/** 本地是否已经有学习数据（用于判断要不要自动拉取云端） */
-export function hasLocalLearningData(): boolean {
+  const order = entries.map((_,i) => i);
+  const delta = (i:number) => values[i].length - (previous[i]?.length ?? 0);
+  order.sort((a,b) => delta(a) - delta(b));
+  let written = 0;
   try {
-    const vocab = window.localStorage.getItem('hangyeol_vocab_v1');
-    const parsed = vocab ? (JSON.parse(vocab) as unknown[]) : [];
-    return Array.isArray(parsed) && parsed.length > 0;
-  } catch {
-    return false;
+    for (const i of order) {
+      storage.setItem(entries[i], values[i]);
+      written++;
+    }
+  } catch (error) {
+    while (written > 0) {
+      const i = order[--written];
+      const raw = previous[i];
+      if (raw === null) storage.removeItem(entries[i]);
+      else storage.setItem(entries[i], raw);
+    }
+    throw error;
   }
+  for (const key of entries) unsaved.delete(key);
+  return written;
 }
 
-/**
- * 把云端数据合并进本地：
- * - 本地缺的键直接写入
- * - 打卡日历按「取较大值」合并（两台设备各自练的时长不会互相覆盖）
- * 返回实际发生变化的键数量。
- */
-export function mergeProgress(payload: Record<string, unknown>): number {
-  let changed = 0;
-  for (const key of PROGRESS_KEYS) {
-    const incoming = payload[key];
-    if (incoming === undefined) continue;
+// 设备同步元数据不随学习存档导出。页面只使用自己读过或写过的版本。
+const REVISION_KEY = 'hangyeol_sync_revision_v1';
+export function localRevision(code: string): string | undefined {
+  try {
+    const binding = JSON.parse(window.localStorage.getItem(REVISION_KEY) || 'null');
+    if (binding?.code === code) return binding.revision;
+  } catch { /* 未绑定 */ }
+}
 
-    let raw: string | null = null;
-    try {
-      raw = window.localStorage.getItem(key);
-    } catch {
-      raw = null;
-    }
+export function bindProgress(code: string, revision: string, automatic = false) {
+  window.localStorage.setItem(REVISION_KEY, JSON.stringify({ code, revision }));
+  setProgressCode(code);
+  window.dispatchEvent(new CustomEvent('hangyeol-sync-change', { detail: { automatic } }));
+}
 
-    if (!raw) {
-      try {
-        window.localStorage.setItem(key, JSON.stringify(incoming));
-        changed += 1;
-      } catch {
-        // ignore
-      }
-      continue;
-    }
+export function disconnectProgress() {
+  window.localStorage.removeItem(REVISION_KEY);
+  setProgressCode('');
+  window.dispatchEvent(new Event('hangyeol-sync-change'));
+}
 
-    if (key === 'hangyeol_checkin_v1') {
-      try {
-        const local = JSON.parse(raw) as Record<string, number>;
-        const remote = (incoming || {}) as Record<string, number>;
-        const merged: Record<string, number> = { ...local };
-        let diff = false;
-        for (const [day, seconds] of Object.entries(remote)) {
-          if (typeof seconds === 'number' && seconds > (merged[day] || 0)) {
-            merged[day] = seconds;
-            diff = true;
-          }
-        }
-        if (diff) {
-          window.localStorage.setItem(key, JSON.stringify(merged));
-          changed += 1;
-        }
-      } catch {
-        // ignore
-      }
-    }
+export const maxProgressBytes = 12 * 1024 * 1024;
+
+export function capacitySummary() {
+  const payload = collectProgress();
+  const bytes = new Blob([JSON.stringify(payload)]).size;
+  const papers = payload[historyKey];
+  return { bytes, papers: Array.isArray(papers) ? papers.length : 0, unsaved:unsaved.size > 0 };
+}
+
+export async function uploadProgress(code: string, revision: string) {
+  if (unsaved.size) throw new Error('本机存储不足，请先导出');
+  const payload = collectProgress();
+  if (PROGRESS_KEYS.some(key => key !== 'hangyeol_practice_v1' && payload[key] === undefined)) throw new Error('本机存档不完整');
+  const body = JSON.stringify(payload);
+  if (new Blob([body]).size > maxProgressBytes) throw Error('存档超出容量，请先导出');
+  const res = await fetch('/api/progress', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-progress-code': code, 'x-progress-revision': revision },
+    body,
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok || !data.revision) throw new Error(data.error || '上传失败');
+  if (typeof indexedDB !== 'undefined') await saveBase(data.revision, payload);
+  return data as { revision: string; savedAt: string };
+}
+
+export async function downloadProgress(code: string) {
+  const res = await fetch('/api/progress', { cache: 'no-store', headers: { 'x-progress-code': code } });
+  const data = await res.json();
+  if (!res.ok || !data.revision || typeof data.exists !== 'boolean' || (data.exists && !data.data)) {
+    throw new Error('无法确认云端存档版本');
   }
-  return changed;
+  return data as { exists: boolean; data: Record<string, unknown> | null; revision: string };
 }

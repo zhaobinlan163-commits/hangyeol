@@ -1,0 +1,71 @@
+import { it } from 'node:test';
+import assert from 'node:assert/strict';
+import { filterGrammar } from '../data/grammarLibrary';
+import { grammarTasks, dailyDrawRequest, scheduledReviews, studyProgress } from './studyPlan';
+import { createDefaultDailyPlan, planForToday } from '../hooks/useLearningStore';
+import { SEED_VOCAB_CARDS } from '../data/seedData';
+import type { DailyStats } from '../types/learning';
+
+const stats: DailyStats = {
+  xp: 300, todayXp: 150, todayReviewed: 60, todayPracticeSeconds: 900, dailyGoal: 5,
+  dailyMinutesGoal: 15, dailyXpGoal: 150, lastStudyDate: '2026-01-01', streakDays: 2,
+  masteredGrammarIds: [],
+};
+const plan = {...createDefaultDailyPlan(5, 'TOPIK 3级'), dateKey:'2026-01-01'};
+
+it('selects unstudied grammar in grade order, counts once, and preserves the goal on rollover', () => {
+  const { todo } = grammarTasks(plan, stats);
+  assert.equal(todo.length,2);
+  assert.ok(todo.every(item => item.grade === 3));
+  const advanced = {...stats, readGrammarIds:[todo[0].id], masteredGrammarIds:[todo[1].id]};
+  const today = {...plan, grammarGoal:3, grammarDoneIds:[todo[0].id,todo[0].id]};
+  const current = grammarTasks(today,advanced);
+  assert.equal(current.todo.length,2);
+  assert.ok(current.todo.every(item => !todo.includes(item)));
+  const tomorrow = planForToday(today,'2026-01-02');
+  assert.equal(tomorrow.grammarGoal,3);
+  assert.deepEqual(tomorrow.grammarDoneIds,[]);
+  assert.equal(grammarTasks(tomorrow,advanced).todo.length,3);
+});
+
+it('keeps the new-word goal independent of repeated reviews, XP, and study time', () => {
+  const today = {...plan, stage1ConfirmedIds:['a','a','b','c','d'], grammarDoneIds:grammarTasks(plan,stats).todo.map(g=>g.id)};
+  assert.equal(studyProgress(today,stats,1,899).completed,2);
+  today.stage1ConfirmedIds.push('e');
+  assert.equal(studyProgress(today,stats,0,900).completed,5);
+});
+
+it('schedules only due learned cards, prioritizes forgotten ones and excludes every local word from draws', () => {
+  const cards = SEED_VOCAB_CARDS.slice(0,4).map((card,i)=>({
+    ...card, stage: i === 0 ? 0 as const : 1 as const, lastReviewedAt: i ? 1 : undefined,
+    nextReviewAt:[1,5,10,11][i], isForgotten:i>=2,
+  }));
+  assert.deepEqual(scheduledReviews(cards,10).map(c=>c.id),[cards[2].id,cards[1].id]);
+  assert.deepEqual(dailyDrawRequest(cards,5,plan.targetLevel,'s'),{
+    count:5,level:'TOPIK 3级',seed:'s',sequential:true,excludeWords:cards.map(c=>c.korean),
+  });
+});
+
+it('loads a legacy plan, avoids mastered grammar and rotates when a grade is finished', () => {
+  const legacy = { ...plan };
+  delete legacy.grammarDoneIds;
+  delete legacy.grammarGoal;
+  const first = grammarTasks(legacy,stats);
+  assert.equal(first.goal,2);
+  assert.deepEqual(first.done,[]);
+  const masteredGrammarIds = first.todo.map(item => item.id);
+  const advanced = grammarTasks(legacy,{...stats, masteredGrammarIds});
+  assert.ok(advanced.todo.every(item => !masteredGrammarIds.includes(item.id)));
+  const allKnown = { ...stats, masteredGrammarIds: filterGrammar(3,'').map(item => item.id) };
+  const review = grammarTasks(legacy, allKnown);
+  const next = grammarTasks(planForToday(legacy, '2026-01-02'), allKnown);
+  assert.equal(review.todo.length,2);
+  assert.ok(review.todo.every(item => item.grade === 3));
+  assert.notEqual(review.todo[0].id,next.todo[0].id);
+});
+
+it('keeps a longer study goal independent of the fixed fifteen-minute check-in', () => {
+  const custom = {...stats, dailyMinutesGoal:30};
+  assert.equal(studyProgress(plan, custom, 0, 900).completed,2);
+  assert.equal(studyProgress(plan, custom, 0, 1800).completed,3);
+});

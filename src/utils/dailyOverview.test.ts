@@ -54,7 +54,7 @@ describe('computeDailyOverview', () => {
     assert.equal(res.xpPercent, 100);
     assert.equal(res.wordsPercent, 100);
     assert.equal(res.goalCompleted, true);
-    assert.match(res.encouragement, /全部达成/);
+    assert.match(res.encouragement, /今日目标全部完成/);
   });
 });
 

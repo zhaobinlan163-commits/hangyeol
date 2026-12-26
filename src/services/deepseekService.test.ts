@@ -106,7 +106,7 @@ test('callDeepSeekJson fails immediately without retry on 401/402 auth/balance e
 test('formatFriendlyDeepSeekError maps missing key, 401, 402, and 429 cleanly in Chinese', () => {
   const missing = formatFriendlyDeepSeekError(new Error('DEEPSEEK_API_KEY_MISSING'), '操作失败');
   assert.equal(missing.status, 503);
-  assert.match(missing.error, /DEEPSEEK_API_KEY/);
+  assert.match(missing.error, /设置.*API Key/);
 
   const unauth = formatFriendlyDeepSeekError(new Error('HTTP 401 Unauthorized'), '操作失败');
   assert.equal(unauth.status, 401);

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { WordButton } from './WordButton';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -9,59 +10,21 @@ import {
   Search,
   Send,
 } from 'lucide-react';
-import { DAILY_GRAMMAR_LESSONS } from '../data/seedData';
-import { EXTRA_TOPIK_GRAMMAR_LESSONS } from '../data/topikGrammar';
-import { TOPIK_GRAMMAR_PACK_1 } from '../data/topikGrammarPack1';
-import { TOPIK_GRAMMAR_PACK_2 } from '../data/topikGrammarPack2';
-import { TOPIK_GRAMMAR_PACK_3 } from '../data/topikGrammarPack3';
-import { TOPIK_GRAMMAR_PACK_4 } from '../data/topikGrammarPack4';
-import { TOPIK_GRAMMAR_PACK_5 } from '../data/topikGrammarPack5';
-import { TOPIK_GRAMMAR_PACK_6 } from '../data/topikGrammarPack6';
-import type { GrammarEvaluation, GrammarLesson } from '../types/learning';
+import { byId, levels, lessons as ALL_GRAMMAR_LESSONS, filterGrammar, type GrammarLevelFilter } from '../data/grammarLibrary';
+import type { GrammarEvaluation } from '../types/learning';
 import { safeFetchJson } from '../utils/api';
 import { KoreanReadButton } from './KoreanReadButton';
 
-type GrammarLevelFilter = 'all' | 'TOPIK 1级' | 'TOPIK 2级' | 'TOPIK 3-4级' | 'TOPIK 5-6级';
-
-function normalizeGrammarLevel(rawLevel: string): Exclude<GrammarLevelFilter, 'all'> {
-  if (rawLevel.includes('1级') || rawLevel.includes('TOPIK I · 实用')) return 'TOPIK 1级';
-  if (rawLevel.includes('2级') || rawLevel.includes('TOPIK I · 社交')) return 'TOPIK 2级';
-  if (rawLevel.includes('5-6') || rawLevel.includes('5级') || rawLevel.includes('6级')) return 'TOPIK 5-6级';
-  return 'TOPIK 3-4级';
-}
-
-const LEVEL_ORDER: Record<Exclude<GrammarLevelFilter, 'all'>, number> = {
-  'TOPIK 1级': 1,
-  'TOPIK 2级': 2,
-  'TOPIK 3-4级': 3,
-  'TOPIK 5-6级': 4,
-};
-
-const ALL_GRAMMAR_LESSONS: Array<GrammarLesson & { normalizedLevel: Exclude<GrammarLevelFilter, 'all'> }> = [
-  ...DAILY_GRAMMAR_LESSONS,
-  ...EXTRA_TOPIK_GRAMMAR_LESSONS,
-  ...TOPIK_GRAMMAR_PACK_1,
-  ...TOPIK_GRAMMAR_PACK_2,
-  ...TOPIK_GRAMMAR_PACK_3,
-  ...TOPIK_GRAMMAR_PACK_4,
-  ...TOPIK_GRAMMAR_PACK_5,
-  ...TOPIK_GRAMMAR_PACK_6,
-]
-  .map((lesson) => ({
-    ...lesson,
-    normalizedLevel: normalizeGrammarLevel(lesson.level),
-  }))
-  .sort((a, b) => LEVEL_ORDER[a.normalizedLevel] - LEVEL_ORDER[b.normalizedLevel]);
-
 const GRAMMAR_LEVEL_TABS: Array<{ id: GrammarLevelFilter; label: string }> = [
   { id: 'all', label: '全部' },
-  { id: 'TOPIK 1级', label: '1级' },
-  { id: 'TOPIK 2级', label: '2级' },
-  { id: 'TOPIK 3-4级', label: '3-4级' },
-  { id: 'TOPIK 5-6级', label: '5-6级' },
+  ...levels.map(id => ({ id, label: id + '级' })),
 ];
 
 interface GrammarWorkshopViewProps {
+  initialGrammarId?: string;
+  doneIds: string[];
+  onRead: (id: string) => void;
+  onPlan: () => void;
   masteredGrammarIds: string[];
   speakKorean: (text: string, opts?: { slow?: boolean }) => Promise<void>;
   isKeyLoading: (text: string, slow?: boolean) => boolean;
@@ -77,6 +40,8 @@ interface GrammarAskTurn {
   tips: string[];
 }
 
+const gradeCounts = new Map(GRAMMAR_LEVEL_TABS.map(({ id }) => [id, filterGrammar(id, '').length]));
+
 const ASK_QUICK_PROMPTS = [
   '我没记住，用最简单的话再讲一遍',
   '这个和相似的语法有什么区别',
@@ -84,6 +49,7 @@ const ASK_QUICK_PROMPTS = [
 ];
 
 export function GrammarWorkshopView({
+  initialGrammarId, doneIds, onRead, onPlan,
   masteredGrammarIds,
   speakKorean,
   isKeyLoading,
@@ -94,7 +60,9 @@ export function GrammarWorkshopView({
   const [levelFilter, setLevelFilter] = useState<GrammarLevelFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  const [selectedId, setSelectedId] = useState(ALL_GRAMMAR_LESSONS[0].id);
+  const [selectedId, setSelectedId] = useState(initialGrammarId ?? ALL_GRAMMAR_LESSONS[0].id);
+  const currentId = useRef(selectedId);
+  const drafts = useRef(new Map<string, string>());
   const [sentenceInput, setSentenceInput] = useState('');
   const [showSample, setShowSample] = useState(false);
   const [isEvaluating, setIsEvaluating] = useState(false);
@@ -103,36 +71,11 @@ export function GrammarWorkshopView({
   const [askInput, setAskInput] = useState('');
   const [isAsking, setIsAsking] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
-  const [listMode, setListMode] = useState<'all' | 'six' | 'none'>('six');
+  const [listMode, setListMode] = useState<'all' | 'six' | 'none'>(initialGrammarId ? 'none' : 'six');
   const [askLog, setAskLog] = useState<GrammarAskTurn[]>([]);
   const [savedTurns, setSavedTurns] = useState<number[]>([]);
 
-  const levelCounts = useMemo(() => {
-    const counts: Record<GrammarLevelFilter, number> = {
-      all: ALL_GRAMMAR_LESSONS.length,
-      'TOPIK 1级': 0,
-      'TOPIK 2级': 0,
-      'TOPIK 3-4级': 0,
-      'TOPIK 5-6级': 0,
-    };
-    for (const item of ALL_GRAMMAR_LESSONS) {
-      counts[item.normalizedLevel] += 1;
-    }
-    return counts;
-  }, []);
-
-  const filteredLessons = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return ALL_GRAMMAR_LESSONS.filter((lesson) => {
-      if (levelFilter !== 'all' && lesson.normalizedLevel !== levelFilter) return false;
-      if (!q) return true;
-      return (
-        lesson.pattern.toLowerCase().includes(q) ||
-        lesson.titleZh.toLowerCase().includes(q) ||
-        lesson.summary.toLowerCase().includes(q)
-      );
-    });
-  }, [levelFilter, searchQuery]);
+  const filteredLessons = useMemo(() => filterGrammar(levelFilter, searchQuery), [levelFilter, searchQuery]);
 
   const visibleLessons =
     listMode === 'all'
@@ -141,12 +84,23 @@ export function GrammarWorkshopView({
       ? filteredLessons.slice(0, 6)
       : [];
 
-  const activeLesson =
-    ALL_GRAMMAR_LESSONS.find((g) => g.id === selectedId) ?? filteredLessons[0] ?? ALL_GRAMMAR_LESSONS[0];
+  const activeLesson = byId.get(selectedId) ?? ALL_GRAMMAR_LESSONS[0];
+  const related = byId.get(activeLesson.relatedId)!;
+  const example = activeLesson.examples.at(-1)!;
+  const contrast = related.examples.at(-1)!;
+  const changeFilter = (level: GrammarLevelFilter, query: string) => {
+    const matches = filterGrammar(level, query);
+    setLevelFilter(level);
+    setSearchQuery(query);
+    if (matches.length && !matches.some(item => item.id === selectedId)) handleSelectLesson(matches[0].id);
+  };
 
   const handleSelectLesson = (id: string) => {
+    if (id === selectedId) return;
+    drafts.current.set(selectedId, sentenceInput);
+    currentId.current = id;
     setSelectedId(id);
-    setSentenceInput('');
+    setSentenceInput(drafts.current.get(id) ?? '');
     setShowSample(false);
     setEvalError(null);
     setEvaluation(null);
@@ -183,13 +137,14 @@ export function GrammarWorkshopView({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             pattern: activeLesson.pattern,
-            level: activeLesson.level,
+            level: 'TOPIK ' + activeLesson.grade + '级（建议）',
             summary: activeLesson.summary,
             question,
           }),
         },
         'AI 老师没有回答上来'
       );
+      if (currentId.current !== activeLesson.id) return;
       setAskLog((prev) => [
         ...prev.slice(-5),
         {
@@ -201,7 +156,7 @@ export function GrammarWorkshopView({
       ]);
       setAskInput('');
     } catch (err) {
-      setAskError(err instanceof Error ? err.message : '语法答疑失败，请重试。');
+      if (currentId.current === activeLesson.id) setAskError(err instanceof Error ? err.message : '语法答疑失败，请重试。');
     } finally {
       setIsAsking(false);
     }
@@ -237,10 +192,10 @@ export function GrammarWorkshopView({
         },
         '语法批改失败'
       );
-      setEvaluation(data);
+      if (currentId.current === activeLesson.id) setEvaluation(data);
       onGrammarEvaluated(activeLesson.id, data.score);
     } catch (err) {
-      setEvalError(err instanceof Error ? err.message : '语法造句批改失败，请稍后重试。');
+      if (currentId.current === activeLesson.id) setEvalError(err instanceof Error ? err.message : '语法造句批改失败，请稍后重试。');
     } finally {
       setIsEvaluating(false);
     }
@@ -251,7 +206,7 @@ export function GrammarWorkshopView({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">
-            语法工坊 · TOPIK 高频语法点
+            语法工坊<span className="hidden sm:inline"> · TOPIK 高频语法点</span>
           </h1>
         </div>
         <p className="text-xs font-medium text-slate-600 tabular-nums shrink-0">
@@ -261,7 +216,7 @@ export function GrammarWorkshopView({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
         {/* Left Syllabus Column (4 cols) */}
-        <aside aria-label="TOPIK 语法目录" className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+        <aside aria-label="TOPIK 语法目录" className="lg:col-span-4 min-w-0 bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2 px-1">
             <h2 className="text-xs font-semibold text-slate-600">
               语法 ({filteredLessons.length})
@@ -303,19 +258,20 @@ export function GrammarWorkshopView({
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  onClick={() => setLevelFilter(tab.id)}
+                  onClick={() => changeFilter(tab.id, searchQuery)}
                   className={`px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                     isActive
                       ? 'bg-blue-700 border-blue-700 text-white font-semibold'
                       : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
                   }`}
                 >
-                  {tab.label} ({levelCounts[tab.id]})
+                  {tab.label} ({gradeCounts.get(tab.id)})
                 </button>
               );
             })}
           </div>
 
+          <WordButton title="语法讲义" label="导出讲义" disabled={!filteredLessons.length} entries={w=>w.grammarEntries(filteredLessons)} />
           {/* 搜索：默认只有一个图标 */}
           <div className="flex items-center justify-end">
             {searchOpen || searchQuery ? (
@@ -332,7 +288,7 @@ export function GrammarWorkshopView({
                   type="text"
                   autoFocus
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => changeFilter(levelFilter, e.target.value)}
                   onBlur={() => {
                     if (!searchQuery) setSearchOpen(false);
                   }}
@@ -393,9 +349,7 @@ export function GrammarWorkshopView({
                       </div>
                       <p className="text-xs text-slate-600 mt-1">{lesson.titleZh}</p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        {lesson.level === lesson.normalizedLevel
-                          ? lesson.level
-                          : `${lesson.normalizedLevel} · ${lesson.level}`}
+                        建议 {lesson.grade} 级
                       </p>
                     </button>
                   </li>
@@ -406,11 +360,14 @@ export function GrammarWorkshopView({
         </aside>
 
         {/* Right Detail & Interactive Sentence Composition (8 cols) */}
-        <section aria-label="语法讲解与造句练习" className="lg:col-span-8 space-y-3">
+        {filteredLessons.length > 0 && <section aria-label="语法讲解与造句练习" className="lg:col-span-8 min-w-0 space-y-3">
           {/* Grammar Explanation Card */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
             <div className="space-y-2 pb-4 border-b border-slate-100">
-              <p className="text-xs text-blue-700 font-medium">{activeLesson.level}</p>
+              <div className="flex items-center justify-between gap-2 text-xs font-medium text-blue-700">
+                <span>TOPIK · 建议 {activeLesson.grade} 级</span>
+                {initialGrammarId && <button type="button" onClick={onPlan} className="py-2">← 计划</button>}
+              </div>
               <div className="flex flex-wrap items-baseline gap-3">
                 <h2 className="font-kr text-2xl sm:text-3xl font-bold text-slate-900">
                   {activeLesson.pattern}
@@ -426,7 +383,7 @@ export function GrammarWorkshopView({
             <div className="space-y-2.5">
               <h3 className="text-xs font-semibold text-slate-700">接续形态表</h3>
               <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                <table className="w-full text-left text-xs">
+                <table className="w-full table-fixed sm:table-auto text-left text-xs max-sm:break-words max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5">
                   <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                     <tr>
                       <th className="py-2.5 px-3.5 font-semibold">词干条件</th>
@@ -437,8 +394,8 @@ export function GrammarWorkshopView({
                   <tbody className="divide-y divide-slate-100 text-slate-800">
                     {activeLesson.conjugationRules.map((rule, i) => (
                       <tr key={i}>
-                        <td className="py-2.5 px-3.5 font-medium whitespace-nowrap">{rule.condition}</td>
-                        <td className="py-2.5 px-3.5 font-kr text-blue-700 font-semibold whitespace-nowrap">
+                        <td className="py-2.5 px-3.5 font-medium sm:whitespace-nowrap">{rule.condition}</td>
+                        <td className="py-2.5 px-3.5 font-kr text-blue-700 font-semibold sm:whitespace-nowrap">
                           {rule.formula}
                         </td>
                         <td className="py-2.5 px-3.5 font-kr">
@@ -462,18 +419,37 @@ export function GrammarWorkshopView({
 
             {/* Nuance Tip */}
             <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
-              <p className="text-xs font-semibold text-slate-700">母语语感与易混辨析</p>
-              <p className="text-sm text-slate-700 leading-relaxed">{activeLesson.nuanceComparison}</p>
+              <p className="text-xs font-semibold text-slate-700">相似辨析</p>
+              <p className="text-sm text-slate-700 leading-relaxed">{activeLesson.comparison}</p>
+              <details className="text-sm text-slate-700" key={activeLesson.id}>
+                <summary className="cursor-pointer py-1 text-blue-700">对照例句</summary>
+                <p className="text-xs text-slate-500">{activeLesson.pattern}</p>
+                <p className="font-kr" lang="ko">{example.korean}</p>
+                <p className="text-xs mb-2">{example.chinese}</p>
+                <p className="text-xs text-slate-500">{related.pattern}</p>
+                <p className="font-kr" lang="ko">{contrast.korean}</p>
+                <p className="text-xs">{contrast.chinese}</p>
+                <button type="button" className="py-2 text-blue-700" onClick={() => {
+                  setLevelFilter('all');
+                  setSearchQuery('');
+                  handleSelectLesson(related.id);
+                }}>查看 → {related.pattern}</button>
+              </details>
+              <p className="text-xs text-slate-600 leading-relaxed">{activeLesson.nuanceComparison}</p>
+            </div>
+            <div className="rounded-xl bg-amber-50 px-4 py-3 text-amber-950" data-testid="grammar-mistake">
+              <h3 className="text-xs font-semibold mb-1">常见错误</h3>
+              <p className="text-sm leading-relaxed">{activeLesson.commonMistake}</p>
             </div>
 
             {/* Example Sentences with Native Audio */}
             <div className="space-y-3">
-              <h3 className="text-xs font-semibold text-slate-700">首尔日常例句</h3>
+              <h3 className="text-xs font-semibold text-slate-700">双语例句</h3>
               <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl">
                 {activeLesson.examples.map((ex, i) => (
                   <div key={i} className="p-3.5 flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-0.5 flex-1 min-w-[200px]">
-                      <p className="font-kr text-base font-semibold text-slate-900 break-keep">{ex.korean}</p>
+                    <div className="space-y-0.5 flex-1 min-w-0 sm:min-w-[200px]">
+                      <p className="font-kr text-base font-semibold text-slate-900 break-words sm:break-keep">{ex.korean}</p>
                       <p className="font-mono-tabular text-xs text-blue-700">{ex.spokenPronunciation}</p>
                       <p className="text-sm text-slate-600">{ex.chinese}</p>
                     </div>
@@ -491,6 +467,14 @@ export function GrammarWorkshopView({
             </div>
           </div>
 
+          <div className="flex justify-end items-center gap-4">
+            {initialGrammarId && <button type="button" onClick={onPlan} className="text-xs text-blue-700">回计划</button>}
+            <button type="button" data-testid="grammar-read" disabled={doneIds.includes(activeLesson.id)}
+              onClick={() => onRead(activeLesson.id)}
+              className="px-4 py-2 text-xs rounded-lg text-white bg-blue-700 disabled:bg-emerald-50 disabled:text-emerald-700">
+              {doneIds.includes(activeLesson.id) ? '已读 ✓' : '标记已读'}
+            </button>
+          </div>
           {/* Interactive Sentence-Making Practice Card */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
             <div className="space-y-1.5">
@@ -820,7 +804,7 @@ export function GrammarWorkshopView({
               </form>
             </div>
           </div>
-        </section>
+        </section>}
       </div>
     </div>
   );

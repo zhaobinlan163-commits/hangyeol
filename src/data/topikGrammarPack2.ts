@@ -27,6 +27,7 @@ export const TOPIK_GRAMMAR_PACK_2: GrammarLesson[] = [
         spokenPronunciation: '[채글 익따가 자미 드러써요]',
         chinese: '看着书就睡着了。',
       },
+      { korean: '요리하다가 전화를 받았어요.', spokenPronunciation: '[요리하다가 전화를 바다써요]', chinese: '做饭途中接了电话。' },
     ],
     challengePromptZh: '造句：走着走着摔倒了。',
     hintWords: [
@@ -43,7 +44,7 @@ export const TOPIK_GRAMMAR_PACK_2: GrammarLesson[] = [
     summary: '前一个动作刚结束，后一个动作立刻发生，时间间隔几乎为零。',
     conjugationRules: [
       { condition: '动词', formula: '词干 + -자마자', example: '도착하다 → 도착하자마자' },
-      { condition: '注意', formula: '不能用于命令/劝诱句', example: '오자마자 가세요 (X)' },
+      { condition: 'ㄹ 收音', formula: '保留 ㄹ + 자마자', example: '열다 → 열자마자' },
     ],
     nuanceComparison: '-자마자 是「立刻就」，-고 나서 是「之后」。「집에 오자마자 잤어요」＝一到家就睡。',
     examples: [
@@ -157,15 +158,16 @@ export const TOPIK_GRAMMAR_PACK_2: GrammarLesson[] = [
   },
   {
     id: 'g3-meuro',
-    pattern: '-므로',
+    pattern: '-(으)므로',
     titleZh: '书面因果「因为……」',
     level: 'TOPIK 3-4级',
     summary: '正式的因果连接，常用于通知、说明文、新闻，口语里用 -아/어서 更自然。',
     conjugationRules: [
-      { condition: '动词/形容词', formula: '词干 + -므로', example: '비가 오므로' },
+      { condition: '无收音或 ㄹ', formula: '词干 + 므로', example: '오다 → 오므로' },
+      { condition: '其他收音', formula: '词干 + 으므로', example: '작다 → 작으므로' },
       { condition: '名词', formula: '名词 + 이므로', example: '학생이므로' },
     ],
-    nuanceComparison: '-므로 后面不能接命令句（-세요），这点和 -아/어서 一样；书面语用 -므로，口语用 -니까。',
+    nuanceComparison: '说明正式依据时可用 으므로，如 위험하므로 접근을 금합니다。口语说明理由常用 으니까。',
     examples: [
       {
         korean: '오늘은 비가 오므로 우산을 준비하시기 바랍니다.',
@@ -192,8 +194,8 @@ export const TOPIK_GRAMMAR_PACK_2: GrammarLesson[] = [
     level: 'TOPIK 3-4级',
     summary: '说明因为忙于前面的动作，导致后面出现了负面结果；前后主语必须相同。',
     conjugationRules: [
-      { condition: '动词', formula: '词干 + -느라고', example: '준비하다 → 준비하느라고' },
-      { condition: '注意', formula: '不能接命令/劝诱', example: '공부하느라고 하세요 (X)' },
+      { condition: '动作动词', formula: '词干 + 느라고', example: '공부하다 → 공부하느라고' },
+      { condition: 'ㄹ 收音', formula: '去 ㄹ + 느라고', example: '만들다 → 만드느라고' },
     ],
     nuanceComparison: '-느라고 只用于不利结果；-아/어서 中性。且 -느라고 前不能加时制词尾（-았느라고 X）。',
     examples: [
@@ -207,6 +209,7 @@ export const TOPIK_GRAMMAR_PACK_2: GrammarLesson[] = [
         spokenPronunciation: '[준비하느라고 자믈 모 자써요]',
         chinese: '忙着准备，没睡好。',
       },
+      { korean: '자료를 만드느라고 점심을 못 먹었어요.', spokenPronunciation: '[자료를 만드느라고 점시믈 몬 머거써요]', chinese: '忙着做资料，没能吃午饭。' },
     ],
     challengePromptZh: '造句：忙着聊天，错过了公交车。',
     hintWords: [
@@ -360,6 +363,7 @@ export const TOPIK_GRAMMAR_PACK_2: GrammarLesson[] = [
         spokenPronunciation: '[선생니미 이 채기 조타고 하셔써요]',
         chinese: '老师说这本书好。',
       },
+      { korean: '동생이 내일 온다고 했어요.', spokenPronunciation: '[동생이 내일 온다고 해써요]', chinese: '弟弟说他明天来。' },
     ],
     challengePromptZh: '造句：他说他很忙。',
     hintWords: [
@@ -711,7 +715,7 @@ export const TOPIK_GRAMMAR_PACK_2: GrammarLesson[] = [
     summary: '表示数量或时间的大概，等于「大概、左右」。',
     conjugationRules: [
       { condition: '数量/时间', formula: '数量 + 쯤', example: '세 시쯤 / 열 명쯤' },
-      { condition: '程度', formula: '词干 + -(으)ㄹ 쯤', example: '도착할 쯤' },
+      { condition: '时间短语', formula: '定语形 + 때쯤', example: '도착할 때쯤' },
     ],
     nuanceComparison: '쯤 是「大概」；정도 更正式且可接「程度」含义（이 정도면 충분해요）。',
     examples: [
@@ -740,10 +744,11 @@ export const TOPIK_GRAMMAR_PACK_2: GrammarLesson[] = [
     level: 'TOPIK 3-4级',
     summary: '说话人自己下决心或意识到必须做某事，常用于自言自语。',
     conjugationRules: [
-      { condition: '动词', formula: '词干 + -아/어야겠다', example: '가다 → 가야겠다' },
-      { condition: '形容词', formula: '词干 + -아/어야겠다', example: '피곤하다 → 피곤해야겠다 (不自然)' },
+      { condition: 'ㅏ、ㅗ', formula: '词干 + 아야겠다', example: '가다 → 가야겠다' },
+      { condition: '其他元音', formula: '词干 + 어야겠다', example: '먹다 → 먹어야겠다' },
+      { condition: '하다', formula: '하다 → 해야겠다', example: '공부해야겠다' },
     ],
-    nuanceComparison: '只用于第一人称的决心；对别人用 -아/어야 해요（你得……）。',
+    nuanceComparison: '자야겠다 是当下觉得该睡了。提醒别人早点睡，可以说 일찍 자는 게 좋겠어요。',
     examples: [
       {
         korean: '이제 슬슬 가야겠어요.',

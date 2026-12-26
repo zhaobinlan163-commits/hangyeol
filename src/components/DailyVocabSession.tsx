@@ -22,6 +22,8 @@ import type {
 import {
   EBBINGHAUS_STEPS,
   advanceLearnConfirmation,
+  recordSessionAnswer,
+  isPendingLearn,
   createLearnConfirmationState,
   formatEbbinghausStatus,
   getEffectiveEbbinghausStep,
@@ -278,25 +280,16 @@ export function DailyVocabSession({
       setForgottenIds((prev) => (prev.includes(activeCard.id) ? prev : [...prev, activeCard.id]));
     }
 
-    const nextStepIdx =
-      outcome === 'forgotten'
-        ? 0
-        : outcome === 'vague'
-        ? Math.max(0, getEffectiveEbbinghausStep(activeCard) - 1)
-        : Math.min(EBBINGHAUS_STEPS.length - 1, getEffectiveEbbinghausStep(activeCard) + 1);
-    const nextIntervalLabel =
-      outcome === 'forgotten'
-        ? EBBINGHAUS_STEPS[0].label
-        : outcome === 'vague'
-        ? EBBINGHAUS_STEPS[1].label
-        : EBBINGHAUS_STEPS[nextStepIdx].label;
+    const now = Date.now();
+    const updated = recordSessionAnswer(activeCard, outcome, stage, now);
+    const nextReview = formatEbbinghausStatus(updated, now).nextReviewText;
 
     if (stage === 'learn') {
       const isMastered = outcome === 'remembered';
       setFeedback({
         status: outcome,
         title: isMastered
-          ? `下次复习：${nextIntervalLabel}后`
+          ? `下次复习：${nextReview}`
           : '没记住 · 稍后重学',
         detail: '',
         requeued: !isMastered,
@@ -311,9 +304,9 @@ export function DailyVocabSession({
       }
       setFeedback({
         status: outcome,
-        title:
+        title: isPendingLearn(updated) ? '待初学' :
           outcome === 'remembered'
-            ? `下次复习：${nextIntervalLabel}后`
+            ? `下次复习：${nextReview}`
             : outcome === 'vague'
             ? '模糊 · 30 分钟后复习'
             : '没记住 · 5 分钟后复习',
@@ -326,9 +319,9 @@ export function DailyVocabSession({
     // stage === 'check'
     setFeedback({
       status: outcome,
-      title:
+      title: isPendingLearn(updated) ? '待初学' :
         outcome === 'remembered'
-          ? `下次复习：${nextIntervalLabel}后`
+          ? `下次复习：${nextReview}`
           : '没记住 · 5 分钟后复习',
       detail: '',
     });
@@ -813,7 +806,7 @@ export function DailyVocabSession({
                       <span className="hidden sm:inline">记住</span>
                     </span>
                     <span className="hidden sm:block text-[11px] font-normal text-emerald-800">
-                      推进至 {EBBINGHAUS_STEPS[Math.min(EBBINGHAUS_STEPS.length - 1, activeStepIndex + 1)].shortLabel}后
+                      {formatEbbinghausStatus(recordSessionAnswer(activeCard, 'remembered', stage, Date.now())).nextReviewText}
                     </span>
                   </button>
                 </div>

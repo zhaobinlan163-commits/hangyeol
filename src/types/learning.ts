@@ -56,6 +56,8 @@ export interface DailyVocabPlan {
   dailyCount: number;
   targetLevel: DailyTargetLevel;
   drawNonce: number;
+  grammarGoal?: number;
+  grammarDoneIds?: string[];
   drawnCardIds: string[];
   stage1ConfirmedIds: string[];
   stage1ForgottenIds: string[];
@@ -258,6 +260,7 @@ export interface DailyStats {
   todayPracticeSeconds: number;
   dailyMinutesGoal: number;
   masteredGrammarIds: string[];
+  readGrammarIds?: string[];
   lastStudyDate: string;
 }
 

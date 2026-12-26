@@ -331,6 +331,7 @@ export const TOPIK_GRAMMAR_PACK_3: GrammarLesson[] = [
         spokenPronunciation: '[이러케바께 할 수 업써요]',
         chinese: '只能这样做。',
       },
+      { korean: '버스가 끊겨서 걸어갈 수밖에 없었어요.', spokenPronunciation: '[버스가 끈켜서 거러갈 쑤바께 업써써요]', chinese: '公交车停运了，只好走路去。' },
     ],
     challengePromptZh: '造句：只能等到明天了。',
     hintWords: [
@@ -436,8 +437,8 @@ export const TOPIK_GRAMMAR_PACK_3: GrammarLesson[] = [
     level: 'TOPIK 5-6级',
     summary: '正式书面语的目的表达，常见于演讲、公文、新闻。',
     conjugationRules: [
-      { condition: '动词', formula: '词干 + -고자', example: '말하고자' },
-      { condition: '名词', formula: '名词 + 을/를 위해', example: '위해' },
+      { condition: '目的', formula: '词干 + 고자', example: '알리다 → 알리고자' },
+      { condition: '正式意愿', formula: '词干 + 고자 하다', example: '말씀드리고자 합니다' },
     ],
     nuanceComparison: '-고자 后不能接命令或劝诱（-고자 하세요 X）；口语用 -(으)려고。',
     examples: [

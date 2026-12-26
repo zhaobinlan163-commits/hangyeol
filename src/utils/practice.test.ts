@@ -1,0 +1,129 @@
+import { analyzePractice } from './practiceReview';
+import { validateHistory } from './practiceHistory';
+import { historyKey, savePaper, readHistory } from './practiceHistory';
+import { applyProgress, collectProgress } from './progressSync';
+import { it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { blanks } from '../data/practiceBlanks';
+import { levels, byId } from '../data/grammarLibrary';
+import { buildQuestions, printablePaper, score, submitAnswer, topics, type Topic, type Paper } from './practice';
+import type { OfficialTopikWord } from '../types/learning';
+
+const words: OfficialTopikWord[] = JSON.parse(fs.readFileSync('data/topik-official-book.json','utf8'));
+function sample(): Paper {
+  return {id:'session',topic:'blank',mode:'test',startedAt:10,level:1,
+    questions:buildQuestions('blank',1,5,[]), answers:[]};
+}
+
+it('every curated blank belongs to an existing example and every grade has enough', () => {
+  assert.equal(Object.keys(blanks).length,72);
+  for (const [id, answer] of Object.entries(blanks)) {
+    assert.ok(byId.get(id)?.examples.some(ex => ex.korean.includes(answer)),id);
+  }
+});
+
+it('all six grades support every topic with distinct sources and unique choices', () => {
+  for (const grade of levels) for (const topic of Object.keys(topics) as Topic[]) {
+    const questions = buildQuestions(topic,grade,10,words);
+    assert.equal(new Set(questions.map(q=>q.sourceId)).size,10);
+    if (topic === 'mixed') assert.equal(new Set(questions.map(q=>q.kind)).size,4);
+    for (const q of questions) {
+      assert.equal(q.grade,grade);
+      if (q.kind === 'grammar' || q.kind === 'vocab') {
+        assert.equal(q.options.length,4);
+        assert.equal(new Set(q.options).size,4);
+        assert.ok(q.options.includes(q.answer));
+      }
+      if (q.kind === 'blank') assert.ok(byId.get(q.sourceId)?.examples.some(ex => ex.korean === q.prompt.replace('____',q.answer)));
+    }
+  }
+});
+
+it('ignores empty, duplicate and late submissions, normalizes Hangul and scores once', () => {
+  let paper = sample();
+  const first = paper.questions[0];
+  assert.equal(submitAnswer(paper,first.id,' ? '),paper);
+  paper = submitAnswer(paper,first.id, first.answer.normalize('NFD')+'。',123);
+  assert.equal(submitAnswer(paper,first.id,'bad'),paper);
+  assert.equal(paper.answers[0].correct,true);
+  assert.equal(paper.answers[0].answeredAt,123);
+  for(const q of paper.questions.slice(1)) paper = submitAnswer(paper,q.id,'틀림',456);
+  assert.equal(paper.finishedAt,456);
+  assert.deepEqual(score(paper),{correct:1,percent:20});
+  assert.equal(submitAnswer(paper,first.id,'again'),paper);
+  const exportData = printablePaper(paper);
+  assert.ok(exportData.questions.every(q => !('answer' in q) && !('explanation' in q)));
+  assert.deepEqual(exportData.key.map(q => q.answer),paper.questions.map(q=>q.answer));
+});
+
+it('resumes from backups and protects history on stale writes, quota errors and corrupt imports', () => {
+  const data = new Map<string,string>();
+  let full = false;
+  const localStorage = {
+    getItem: (key:string) => data.get(key) ?? null,
+    setItem(key:string,value:string) {
+      if (full) throw Error('quota');
+      data.set(key,value);
+    },
+    removeItem: (key:string) => data.delete(key),
+  };
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{localStorage}});
+  const paper = sample();
+  savePaper(paper);
+  const one = submitAnswer(paper,paper.questions[0].id,'가');
+  savePaper(one);
+  const backup = collectProgress();
+  data.clear();
+  assert.equal(applyProgress(backup),1);
+  assert.equal(readHistory()[0].answers[0].response,'가');
+  assert.throws(()=>savePaper(one));
+  const stale = submitAnswer(paper,paper.questions[0].id,'나');
+  assert.throws(()=>savePaper(submitAnswer(stale,paper.questions[1].id,'가')));
+  assert.throws(()=>applyProgress({[historyKey]:[{id:'bad'}]}));
+  full = true;
+  assert.throws(()=>savePaper(submitAnswer(one,paper.questions[1].id,'나')),/quota/);
+  assert.deepEqual(collectProgress()[historyKey],backup[historyKey]);
+});
+
+it('groups repeat errors across question types, excludes open tests and resets mastery on relapse', () => {
+  const [blank] = sample().questions;
+  const grammar = {...blank, kind:'grammar' as const, id:'grammar:' + blank.sourceId,
+    options:[blank.answer,'가','나','다']};
+  function attempt(id: string, time: number, correct: boolean, question = blank) {
+    const paper: Paper = {...sample(),id,mode:'practice',questions:[question]};
+    return submitAnswer(paper,question.id,correct ? question.answer : question.options[1] ?? '틀림',time);
+  }
+  const openTest = submitAnswer(sample(),blank.id,'틀림',5);
+  const pending: Paper = {...openTest,questions:[blank],answers:[]};
+  assert.deepEqual(analyzePractice([pending]),[]);
+  const first = attempt('a',10,false), second = attempt('b',20,false,grammar);
+  const c = attempt('c',30,true), d = attempt('d',40,true);
+  const group = analyzePractice(validateHistory([d,second,c,first]));
+  assert.equal(group.length,1);
+  assert.equal(group[0].wrong,2);
+  assert.equal(group[0].total,4);
+  assert.equal(group[0].mastered,true);
+  assert.equal(group[0].question.id,grammar.id);
+  assert.equal(analyzePractice([d,c,first,second,attempt('e',50,false)])[0].mastered,false);
+  const unfinished = submitAnswer({...sample(),questions:[blank,...sample().questions.slice(1)]},blank.id,'틀림',60);
+  assert.deepEqual(analyzePractice([unfinished]),[]);
+});
+
+it('compresses large local archives but exports complete portable arrays', () => {
+  const data = new Map<string,string>();
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{localStorage:{
+    getItem:(key:string)=>data.get(key) ?? null,
+    setItem:(key:string,value:string)=>data.set(key,value),
+  }}});
+  const original = sample();
+  const papers = Array.from({length:150},(_,i)=>({...original,id:'paper-'+i}));
+  applyProgress({[historyKey]:papers});
+  const stored = data.get(historyKey)!;
+  assert.ok(stored.length < JSON.stringify(papers).length / 2);
+  assert.deepEqual(readHistory(),papers);
+  assert.deepEqual(collectProgress()[historyKey],papers);
+  data.set(historyKey,stored.slice(0,40));
+  assert.throws(()=>collectProgress());
+  assert.throws(()=>savePaper(sample()));
+});

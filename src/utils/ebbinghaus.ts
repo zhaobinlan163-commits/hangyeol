@@ -1,8 +1,29 @@
 import type {
   EbbinghausOutcome,
+  DailyVocabStage,
   GrowthStage,
   VocabCard,
 } from '../types/learning';
+
+export function isPendingLearn(card: VocabCard) {
+  return card.stage === 0 && !card.lastReviewedAt;
+}
+
+export function recordSessionAnswer(card: VocabCard, outcome: EbbinghausOutcome, phase: DailyVocabStage, now: number, manual = false) {
+  // 只有初学确认能将新词送入复习。闪卡和巩固仍可预览、计数。
+  if (isPendingLearn(card) && (phase !== 'learn' || outcome !== 'remembered')) {
+    return {
+      ...card,
+      wrongCount: card.wrongCount + Number(outcome === 'forgotten'),
+      correctCount: card.correctCount + Number(outcome === 'remembered'),
+    };
+  }
+  // 主动提前练习答对，保留原定复习时间。
+  if (!manual && outcome === 'remembered' && !card.isForgotten && card.nextReviewAt > now && !isPendingLearn(card)) {
+    return { ...card, correctCount: card.correctCount + 1 };
+  }
+  return applyEbbinghausReview(card, outcome, now);
+}
 
 export interface EbbinghausStepInfo {
   step: number;
@@ -285,6 +306,7 @@ export function buildEbbinghausReviewQueue(
   const upcoming: VocabCard[] = [];
 
   for (const card of cards) {
+    if (isPendingLearn(card)) continue;
     if (card.isForgotten) {
       forgotten.push(card);
     } else if (card.stage > 0 && card.nextReviewAt <= nowMs) {
@@ -302,8 +324,7 @@ export function buildEbbinghausReviewQueue(
   upcoming.sort((a, b) => a.nextReviewAt - b.nextReviewAt);
 
   const combined = [...forgotten, ...overdue, ...earlyDaily, ...upcoming];
-  const fallback = combined.length > 0 ? combined : cards;
-  return fallback.slice(0, Math.max(1, limit));
+  return combined.slice(0, Math.max(0, limit));
 }
 
 /**
@@ -365,13 +386,13 @@ export function computeEbbinghausSummary(
   let longTermCount = 0;
 
   for (const card of cards) {
+    if (isPendingLearn(card)) continue;
     if (card.isForgotten) {
       forgottenCount += 1;
       dueNowCount += 1;
       shortTermCount += 1;
       continue;
     }
-    if (card.stage === 0 && !card.lastReviewedAt) continue;
     if (card.nextReviewAt <= nowMs) {
       dueNowCount += 1;
     }

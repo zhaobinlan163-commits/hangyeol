@@ -1,3 +1,4 @@
+import { persistLearning } from '../utils/progressSync';
 import { useCallback, useEffect, useState } from 'react';
 import type { StudyNote } from '../types/learning';
 
@@ -33,8 +34,7 @@ function loadInitialNotes(): StudyNote[] {
         tags: normalizeTags(item.tags),
         createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
         updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
-      }))
-      .slice(0, 500);
+      }));
   } catch {
     return [];
   }
@@ -44,11 +44,7 @@ export function useNotesStore() {
   const [notes, setNotes] = useState<StudyNote[]>(loadInitialNotes);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notes));
-    } catch {
-      // Ignore quota errors
-    }
+    persistLearning(NOTES_STORAGE_KEY, notes);
   }, [notes]);
 
   const createNote = useCallback((title = '', body = '', tags: string[] = []): string => {

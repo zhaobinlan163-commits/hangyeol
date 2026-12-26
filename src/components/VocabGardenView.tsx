@@ -1,4 +1,7 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react';
+import { WordButton } from './WordButton';
+import { DailyStudyPlan } from './DailyStudyPlan';
+import { dailyDrawRequest, scheduledReviews } from '../utils/studyPlan';
+﻿import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -35,6 +38,7 @@ import {
   EBBINGHAUS_STEPS,
   buildCheckpointExamQueue,
   buildEbbinghausReviewQueue,
+  isPendingLearn,
   computeEbbinghausSummary,
   formatEbbinghausStatus,
 } from '../utils/ebbinghaus';
@@ -51,7 +55,8 @@ import { TopikWordbookBrowser } from './TopikWordbookBrowser';
 
 type FilterMode = 'today' | 'forgotten' | 'all' | 'due' | 'bloomed' | 'video';
 type TopikFilter = 'all' | TopikLevel;
-type VocabSubView = 'garden' | 'official_book';
+const PracticeView = lazy(() => import('./PracticeView'));
+type VocabSubView = 'practice' | 'garden' | 'official_book';
 
 const FILTER_LABELS: Record<FilterMode, string> = {
   today: '今日词单',
@@ -94,10 +99,13 @@ interface DailyDrawResponse {
 }
 
 interface VocabGardenViewProps {
+  onPracticeSaved: () => void;
   cards: VocabCard[];
   stats: DailyStats;
   dailyPlan: DailyVocabPlan;
   autoLaunchTrigger: number;
+  onDailyGrammar: (id: string) => void;
+  onSetGoals: (grammar: number, minutes: number, xp: number) => void;
   speakKorean: (text: string, opts?: { slow?: boolean }) => Promise<void>;
   isKeyPlaying: (text: string, slow?: boolean) => boolean;
   isKeyLoading: (text: string, slow?: boolean) => boolean;
@@ -111,7 +119,8 @@ interface VocabGardenViewProps {
   onRecordEbbinghausOutcome: (
     cardId: string,
     outcome: EbbinghausOutcome,
-    stage: DailyVocabStage
+    stage: DailyVocabStage,
+    manual?: boolean
   ) => void;
   onRecordReview: (cardId: string, isCorrect: boolean, isPlanting?: boolean) => void;
   onUpdateMem: (cardId: string, mem: string) => void;
@@ -124,7 +133,6 @@ interface VocabGardenViewProps {
     exampleKr?: string;
     exampleZh?: string;
   }) => { ok: boolean; error?: string };
-  hasWordInGarden: (koreanOrLemma: string) => boolean;
   onImportOfficialTopikWords: (words: OfficialTopikWord[]) => number;
   onDeleteCard: (cardId: string) => void;
   checkins: Record<string, number>;
@@ -133,10 +141,11 @@ interface VocabGardenViewProps {
 }
 
 export function VocabGardenView({
+  onPracticeSaved,
   cards,
   stats,
   dailyPlan,
-  autoLaunchTrigger,
+  autoLaunchTrigger, onDailyGrammar, onSetGoals,
   speakKorean,
   isKeyPlaying,
   isKeyLoading,
@@ -146,13 +155,13 @@ export function VocabGardenView({
   onRecordReview,
   onUpdateMem,
   onAddCustomVocab,
-  hasWordInGarden,
   onImportOfficialTopikWords,
   onDeleteCard,
   checkins,
   todayCheckinSeconds,
   checkinTargetSeconds,
 }: VocabGardenViewProps) {
+  const [showPlan, setShowPlan] = useState(false);
   const [subView, setSubView] = useState<VocabSubView>('garden');
   const [filter, setFilter] = useState<FilterMode>('today');
   const [topikFilter, setTopikFilter] = useState<TopikFilter>('all');
@@ -233,14 +242,14 @@ export function VocabGardenView({
     [cards]
   );
 
-  const ebbinghausSummary = useMemo(() => computeEbbinghausSummary(cards), [cards]);
+  const nowSecond = Math.floor(Date.now() / 1000);
+  const ebbinghausSummary = useMemo(() => computeEbbinghausSummary(cards, nowSecond * 1000), [cards, nowSecond]);
 
   const drawDailyTopikDeck = useCallback(
     async (countToDraw: number, levelToDraw: DailyTargetLevel, forceNewBatch = false) => {
       setIsDrawingDaily(true);
       setDrawError(null);
       try {
-        const learnedWordsToExclude = cards.map((c) => c.korean);
 
         const seed = `${dailyPlan.dateKey}-${levelToDraw}-${countToDraw}-${
           forceNewBatch ? dailyPlan.drawNonce + 1 + Date.now() % 997 : dailyPlan.drawNonce
@@ -251,13 +260,7 @@ export function VocabGardenView({
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              count: countToDraw,
-              level: levelToDraw,
-              excludeWords: learnedWordsToExclude,
-              sequential: true,
-              seed,
-            }),
+            body: JSON.stringify(dailyDrawRequest(cards, countToDraw, levelToDraw, seed)),
           },
           '从 TOPIK 官方词库抽取今日词单失败'
         );
@@ -295,7 +298,7 @@ export function VocabGardenView({
 
       if (stage === 'learn') {
         // 没背完的词不会被推进复习，第二天继续留在初学里，和当天的新词一起累加
-        const queue = cards.filter((card) => card.stage === 0 && !card.lastReviewedAt);
+        const queue = cards.filter(isPendingLearn);
         if (queue.length > 0) {
           setActiveSession({ stage: 'learn', queue });
         }
@@ -339,8 +342,10 @@ export function VocabGardenView({
     [cards, dailyPlan.dailyCount, dailyPlan.drawnCardIds, dailyPlan.stage1ConfirmedIds, todayDrawnCards]
   );
 
+  const handledLaunch = useRef(0);
   useEffect(() => {
-    if (autoLaunchTrigger > 0) {
+    if (autoLaunchTrigger > 0 && handledLaunch.current !== autoLaunchTrigger) {
+      handledLaunch.current = autoLaunchTrigger;
       setSubView('garden');
       launchStage('review');
     }
@@ -375,6 +380,7 @@ export function VocabGardenView({
         card.lemma.toLowerCase().includes(q) ||
         card.meaningZh.toLowerCase().includes(q) ||
         card.memriseTip.toLowerCase().includes(q) ||
+        [card.pos, card.exampleKr, card.exampleZh, card.spokenPronunciation].some(field => field?.toLowerCase().includes(q)) ||
         (card.topikLevel || '').toLowerCase().includes(q)
       );
     });
@@ -425,13 +431,10 @@ export function VocabGardenView({
     setShowAddForm(false);
   };
 
-  const stage1ConfirmedTodayCount = useMemo(
-    () => dailyPlan.stage1ConfirmedIds.filter((id) => todayIdSet.has(id)).length,
-    [dailyPlan.stage1ConfirmedIds, todayIdSet]
-  );
+  const dueQueue = useMemo(() => scheduledReviews(cards, nowSecond * 1000), [cards, nowSecond]);
 
   const pendingLearnCount = useMemo(
-    () => cards.filter((card) => card.stage === 0 && !card.lastReviewedAt).length,
+    () => cards.filter(isPendingLearn).length,
     [cards]
   );
 
@@ -444,6 +447,12 @@ export function VocabGardenView({
     draftCount !== dailyPlan.dailyCount || draftLevel !== dailyPlan.targetLevel;
 
   // Render Active 3-Stage or Flashcard Session
+  if (subView === 'practice' && !activeSession) {
+    return <Suspense fallback={<p>加载中…</p>}>
+      <PracticeView onExit={() => setSubView('garden')} onSaved={onPracticeSaved} />
+    </Suspense>;
+  }
+
   if (activeSession) {
     return (
       <DailyVocabSession
@@ -505,18 +514,21 @@ export function VocabGardenView({
             }`}
           >
             <BookOpen className="w-4 h-4 text-blue-700" aria-hidden="true" />
-            官方词书 (4,056)
+            TOPIK词书 (4,056)
           </button>
         </div>
 
         {subView === 'garden' && (
+          <div className="flex gap-3 text-xs font-semibold text-blue-700">
+          <button type="button" data-testid="open-practice" onClick={() => setSubView('practice')}>练习 →</button>
           <button
             type="button"
             onClick={() => setSubView('official_book')}
-            className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
+            className="hidden sm:inline hover:underline cursor-pointer"
           >
-            浏览全部词书 →
+            词库 →
           </button>
+          </div>
         )}
       </div>
 
@@ -525,7 +537,7 @@ export function VocabGardenView({
           speakKorean={speakKorean}
           isKeyLoading={isKeyLoading}
           isKeyPlaying={isKeyPlaying}
-          hasWordInGarden={hasWordInGarden}
+          cards={cards}
           onImportWords={onImportOfficialTopikWords}
           onSwitchToGarden={() => setSubView('garden')}
         />
@@ -539,15 +551,27 @@ export function VocabGardenView({
             {/* Header + Adjustable Daily Quota Controls */}
             <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3 pb-6 border-b border-slate-100">
               <div className="space-y-2 max-w-xl">
-                <p className="text-xs font-medium text-blue-700 tabular-nums">
-                  {dailyPlan.dateKey} · 连续打卡 {stats.streakDays} 天 · 按词表顺序学
-                </p>
-                <h1 className="text-xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                  每日任务
-                </h1>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  按词表顺序学 {dailyPlan.dailyCount} 个新词：初学 → 复习 → 巩固。
-                </p>
+                <div className="hidden sm:block sm:space-y-2">
+                  <p className="text-xs font-medium text-blue-700 tabular-nums">
+                    {dailyPlan.dateKey} · 连续打卡 {stats.streakDays} 天 · 按词表顺序学
+                  </p>
+                  <h1 className="text-xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                    <button type="button" title="查看今日计划" aria-expanded={showPlan} onClick={() => setShowPlan(!showPlan)}>每日任务</button>
+                  </h1>
+                  <p className="text-sm text-slate-600 leading-relaxed">
+                    按词表顺序学 {dailyPlan.dailyCount} 个新词：初学 → 复习 → 巩固。
+                  </p>
+                </div>
+                <div className={showPlan ? '' : 'sm:hidden'}>
+                  <DailyStudyPlan plan={dailyPlan} stats={stats} seconds={todayCheckinSeconds}
+                    due={dueQueue.length} pending={pendingLearnCount} drawing={isDrawingDaily}
+                    onLearn={() => {
+                      if (pendingLearnCount) launchStage('learn');
+                      else void drawDailyTopikDeck(draftCount, draftLevel, true);
+                    }}
+                    onReview={() => { if (dueQueue.length) launchStage('review', dueQueue); }}
+                    onGrammar={onDailyGrammar} onGoals={onSetGoals} />
+                </div>
               </div>
 
               {/* Adjustable Quota & Level Control Panel */}
@@ -1015,6 +1039,7 @@ export function VocabGardenView({
                 </form>
               )}
 
+              <WordButton title="词汇讲义" label="导出讲义" disabled={!filteredCards.length} entries={w=>w.vocabularyEntries(filteredCards)} />
               {/* 词表标题 + 三档折叠 */}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-slate-900">
@@ -1362,8 +1387,9 @@ export function VocabGardenView({
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
+                          disabled={isPendingLearn(inspectedCard)}
                           onClick={() =>
-                            onRecordEbbinghausOutcome(inspectedCard.id, 'remembered', 'review')
+                            onRecordEbbinghausOutcome(inspectedCard.id, 'remembered', 'review', true)
                           }
                           className="px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors cursor-pointer"
                         >
@@ -1371,6 +1397,7 @@ export function VocabGardenView({
                         </button>
                         <button
                           type="button"
+                          disabled={isPendingLearn(inspectedCard)}
                           onClick={() =>
                             onRecordEbbinghausOutcome(inspectedCard.id, 'forgotten', 'review')
                           }

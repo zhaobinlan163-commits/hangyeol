@@ -70,12 +70,13 @@ export const TOPIK_GRAMMAR_PACK_4: GrammarLesson[] = [
     summary: '做完某事之后才意识到新的情况，常带惊讶或后悔。',
     conjugationRules: [
       { condition: '动词', formula: '词干 + -고 보니', example: '가다 → 가고 보니' },
-      { condition: '过去', formula: '词干 + -고 보니까', example: '먹고 보니까' },
+      { condition: '口语', formula: '词干 + -고 보니까', example: '먹고 보니까' },
     ],
     nuanceComparison: '-고 보니 是「做完才发现」；-다 보니 是「做着做着就……」',
     examples: [
       { korean: '가고 보니 문이 닫혀 있었어요.', spokenPronunciation: '[가고 보니 무니 다쳐 이써써요]', chinese: '去了才发现门关着。' },
       { korean: '듣고 보니 제 잘못이네요.', spokenPronunciation: '[듣꼬 보니 제 잘모시네요]', chinese: '听了才发现是我的错。' },
+      { korean: '사고 보니 집에 같은 가방이 있었어요.', spokenPronunciation: '[사고 보니 지베 가튼 가방이 이써써요]', chinese: '买完才发现家里有同款包。' },
     ],
     challengePromptZh: '造句：打开一看，里面是空的。',
     hintWords: [{ kr: '열다', zh: '打开' }, { kr: '안', zh: '里面' }, { kr: '비다', zh: '空' }],
@@ -95,6 +96,7 @@ export const TOPIK_GRAMMAR_PACK_4: GrammarLesson[] = [
     examples: [
       { korean: '매일 듣다 보니 귀가 트였어요.', spokenPronunciation: '[매일 듣따 보니 귀가 트려써요]', chinese: '每天听，耳朵就打通了。' },
       { korean: '하다 보면 늘어요.', spokenPronunciation: '[하다 보면 느러요]', chinese: '做着做着就会进步的。' },
+      { korean: '매일 쓰다 보니 글쓰기가 편해졌어요.', spokenPronunciation: '[매일 쓰다 보니 글쓰기가 편해져써요]', chinese: '每天写着写着，写作变得轻松了。' },
     ],
     challengePromptZh: '造句：一直练，就变熟练了。',
     hintWords: [{ kr: '연습', zh: '练习' }, { kr: '늘다', zh: '长进' }],
@@ -221,13 +223,13 @@ export const TOPIK_GRAMMAR_PACK_4: GrammarLesson[] = [
     level: 'TOPIK 5-6级',
     summary: '持续做某事，最终会达到某种状态，书面色彩较浓。',
     conjugationRules: [
-      { condition: '动词', formula: '词干 + -노라면', example: '살다 → 살노라면' },
+      { condition: '动词', formula: '词干 + -노라면', example: '살다 → 사노라면' },
       { condition: '常见', formula: '-고 -노라면', example: '듣고 듣노라면' },
     ],
     nuanceComparison: '-다 보면 更口语；-노라면 更文学、更书面。',
     examples: [
-      { korean: '계속 듣노라면 언젠가 들려요.', spokenPronunciation: '[계속 듣노라면 언젠가 들려요]', chinese: '一直听下去，总有一天会听懂。' },
-      { korean: '살다 보면 좋은 날도 있지요.', spokenPronunciation: '[살다 보면 조은 날도 이찌요]', chinese: '活着活着也会有好日子。' },
+      { korean: '계속 듣노라면 언젠가 들려요.', spokenPronunciation: '[계속 등노라면 언젠가 들려요]', chinese: '坚持听下去，总有一天能听懂。' },
+      { korean: '사노라면 좋은 날도 오겠지요.', spokenPronunciation: '[사노라면 조은 날도 오겓찌요]', chinese: '日子过下去，总会迎来好时候吧。' },
     ],
     challengePromptZh: '造句：一直走下去总会到达。',
     hintWords: [{ kr: '계속', zh: '继续' }, { kr: '걷다', zh: '走' }, { kr: '도착하다', zh: '到达' }],
@@ -582,8 +584,8 @@ export const TOPIK_GRAMMAR_PACK_4: GrammarLesson[] = [
     level: 'TOPIK 5-6级',
     summary: '把不利的情况当成那样来接受，带自我安慰。',
     conjugationRules: [
-      { condition: '动词', formula: '词干 + -는 셈 치다', example: '잃다 → 잃은 셈 치다' },
-      { condition: '过去', formula: '词干 + -(으)ㄴ 셈 치다', example: '잃은 셈 치다' },
+      { condition: '现在动作', formula: '动词 + 는 셈 치다', example: '돕다 → 돕는 셈 치다' },
+      { condition: '已完成', formula: '动词 + (으)ㄴ 셈 치다', example: '잃다 → 잃은 셈 치다' },
     ],
     nuanceComparison: '-는 셈이다 是推断；-는 셈 치다 是「当作」的主动心态。',
     examples: [
@@ -703,6 +705,7 @@ export const TOPIK_GRAMMAR_PACK_4: GrammarLesson[] = [
     examples: [
       { korean: '그가 거짓말할 리가 없어요.', spokenPronunciation: '[그가 거짓말할 리가 업써요]', chinese: '他不可能说谎。' },
       { korean: '이게 다 끝났을 리가 없어요.', spokenPronunciation: '[이게 다 끄나쓸 리가 업써요]', chinese: '这不可能全结束了。' },
+      { korean: '그 사람이 저를 모를 리가 없어요.', spokenPronunciation: '[그 사라미 저를 모를 리가 업써요]', chinese: '那个人不可能不认识我。' },
     ],
     challengePromptZh: '造句：他不可能不知道。',
     hintWords: [{ kr: '모르다', zh: '不知道' }, { kr: '절대', zh: '绝对' }],
@@ -811,7 +814,7 @@ export const TOPIK_GRAMMAR_PACK_4: GrammarLesson[] = [
     summary: '表示恰好在做某事的时候，后面常接新情况。',
     conjugationRules: [
       { condition: '动词', formula: '词干 + -는 참이다', example: '먹다 → 먹는 참이다' },
-      { condition: '常见', formula: '-는 참에', example: '나온 참에' },
+      { condition: '常见', formula: '-(으)ㄴ 참에', example: '나온 참에' },
     ],
     nuanceComparison: '-는 중이다 只描述进行；-는 참이다 强调时机巧。',
     examples: [
@@ -886,7 +889,7 @@ export const TOPIK_GRAMMAR_PACK_4: GrammarLesson[] = [
     level: 'TOPIK 3-4级',
     summary: '保持某个状态不动，常带「留着」的意思。',
     conjugationRules: [
-      { condition: '动词', formula: '词干 + -아/어 두다', example: '두다 → 놓아두다' },
+      { condition: '动词', formula: '词干 + -아/어 두다', example: '쓰다 → 써 두다' },
       { condition: '常见', formula: '-아/어 두세요', example: '열어 두세요' },
     ],
     nuanceComparison: '놓다 和 두다 常可互换，但 두다 更静态。',
@@ -1052,22 +1055,23 @@ export const TOPIK_GRAMMAR_PACK_4: GrammarLesson[] = [
   },
   {
     id: 'g5-neun-ri',
-    pattern: '-는 리가 없다',
-    titleZh: '「不可能……」',
+    pattern: '-(으)ㄹ 리가 있겠어요?',
+    titleZh: '反问「怎么可能」',
     level: 'TOPIK 3-4级',
-    summary: '与 -(으)ㄹ 리가 없다 同义，用于现在时判断。',
+    summary: '用反问排除某种可能，通常不期待肯定回答。',
     conjugationRules: [
-      { condition: '动词', formula: '词干 + -는 리가 없다', example: '모르다 → 모르는 리가 없다' },
-      { condition: '反问', formula: '-는 리가 있나요?', example: '그럴 리가 있나요?' },
+      { condition: '无收音或 ㄹ', formula: '词干 + ㄹ 리가 있겠어요?', example: '알다 → 알 리가 있겠어요?' },
+      { condition: '其他收音', formula: '词干 + 을 리가 있겠어요?', example: '믿다 → 믿을 리가 있겠어요?' },
     ],
-    nuanceComparison: '-는 리가 없다 针对现在事实；-(으)ㄹ 리가 없다 针对未来可能。',
+    nuanceComparison: '그럴 리가 있겠어요? 常带反驳意味。向对方求证事实时，直接问 정말 그래요? 更合适。',
     examples: [
-      { korean: '그가 모르는 리가 없어요.', spokenPronunciation: '[그가 모르는 리가 업써요]', chinese: '他不可能不知道。' },
-      { korean: '그럴 리가 있나요?', spokenPronunciation: '[그럴 리가 인나요?]', chinese: '怎么可能呢？' },
+      { korean: '제가 알 리가 있겠어요?', spokenPronunciation: '[제가 알 리가 읻께써요]', chinese: '我怎么可能知道呢？' },
+      { korean: '누가 그 말을 믿을 리가 있겠어요?', spokenPronunciation: '[누가 그 마를 미들 리가 읻께써요]', chinese: '谁会相信那种话呢？' },
+      { korean: '그 사람이 저를 모를 리가 있겠어요?', spokenPronunciation: '[그 사라미 저를 모를 리가 읻께써요]', chinese: '那个人怎么可能不认识我呢？' },
     ],
-    challengePromptZh: '造句：他不可能不知道这件事。',
+    challengePromptZh: '造句：他怎么可能不知道这件事呢？',
     hintWords: [{ kr: '이 일', zh: '这件事' }, { kr: '모르다', zh: '不知道' }],
-    sampleAnswerKr: '그가 이 일을 모르는 리가 없어요.',
+    sampleAnswerKr: '그가 이 일을 모를 리가 있겠어요?',
   },
   {
     id: 'g5-neun-de',
@@ -1086,6 +1090,6 @@ export const TOPIK_GRAMMAR_PACK_4: GrammarLesson[] = [
     ],
     challengePromptZh: '造句：学韩语发音很难。',
     hintWords: [{ kr: '발음', zh: '发音' }, { kr: '어렵다', zh: '难' }],
-    sampleAnswerKr: '한국어 발음 배우는 데 어려워요.',
+    sampleAnswerKr: '한국어 발음을 배우는 데 어려움이 있어요.',
   },
 ];

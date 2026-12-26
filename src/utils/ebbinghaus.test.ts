@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { VocabCard } from '../types/learning';
 import {
   EBBINGHAUS_STEPS,
+  isPendingLearn, recordSessionAnswer,
   advanceLearnConfirmation,
   applyEbbinghausReview,
   buildCheckpointExamQueue,
@@ -162,4 +163,24 @@ describe('Stage 2 & Stage 3 Queues + Summary', () => {
     assert.equal(futureStatus.isDue, false);
     assert.match(futureStatus.nextReviewText, /2 天后复习/);
   });
+});
+
+it('carries ten unfinished cards across midnight without leaking into review', () => {
+  const cards = Array.from({ length: 15 }, (_, i) => makeCard({ id: String(i) }));
+  assert.deepEqual(buildEbbinghausReviewQueue(cards), []);
+  const next = cards.map((card, i) => i < 5 ? recordSessionAnswer(card, 'remembered', 'learn', 100) : card);
+  next[5] = recordSessionAnswer(next[5], 'forgotten', 'learn', 110);
+  assert.equal(next[5].wrongCount, 1);
+  assert.deepEqual(next.filter(isPendingLearn), next.slice(5));
+  assert.deepEqual(buildEbbinghausReviewQueue(next, [], 86400000), next.slice(0, 5));
+  assert.deepEqual(buildEbbinghausReviewQueue([makeCard({ isForgotten: true })]), []);
+});
+
+it('protects new cards outside learn and keeps early successes on schedule', () => {
+  for (const phase of ['flashcard', 'check', 'review'] as const) {
+    assert.ok(isPendingLearn(recordSessionAnswer(makeCard(), 'remembered', phase, 100)));
+  }
+  const card = makeCard({ stage: 2, ebbinghausStep: 2 });
+  assert.deepEqual(recordSessionAnswer(card, 'remembered', 'review', 100), { ...card, correctCount: 1 });
+  assert.equal(recordSessionAnswer(card, 'remembered', 'review', card.nextReviewAt).ebbinghausStep, 3);
 });

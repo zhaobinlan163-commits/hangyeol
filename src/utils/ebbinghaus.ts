@@ -18,6 +18,12 @@ export function recordSessionAnswer(card: VocabCard, outcome: EbbinghausOutcome,
       correctCount: card.correctCount + Number(outcome === 'remembered'),
     };
   }
+  // The first daily flashcard rating is marked manual by the caller. Extra rounds
+  // and consolidation count as practice, independent of the legacy timestamp.
+  if (!manual && outcome === 'remembered' && !card.isForgotten &&
+      (phase === 'check' || phase === 'flashcard')) {
+    return { ...card, correctCount: card.correctCount + 1 };
+  }
   // 主动提前练习答对，保留原定复习时间。
   if (!manual && outcome === 'remembered' && !card.isForgotten && card.nextReviewAt > now && !isPendingLearn(card)) {
     return { ...card, correctCount: card.correctCount + 1 };

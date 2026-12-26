@@ -331,7 +331,7 @@ export function useLearningStore() {
             resolvedIds.push(created.id);
           }
         }
-        return newCards.length > 0 ? [...newCards, ...prev] : prev;
+        return newCards.length > 0 ? [...prev, ...newCards] : prev;
       });
 
       // Compute deterministic IDs synchronously as well for plan update
@@ -353,7 +353,7 @@ export function useLearningStore() {
         dailyCount: clamped,
         targetLevel: level,
         drawNonce: prev.drawNonce + 1,
-        drawnCardIds: planCardIds,
+        drawnCardIds: [...new Set([...prev.drawnCardIds,...planCardIds])],
         stage1ConfirmedIds: prev.stage1ConfirmedIds,
         stage1ForgottenIds: resetStageProgress ? [] : prev.stage1ForgottenIds,
         stage2ReviewedIds: prev.stage2ReviewedIds,

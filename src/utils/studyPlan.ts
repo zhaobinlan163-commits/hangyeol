@@ -38,8 +38,13 @@ export function dailyDrawRequest(cards: VocabCard[], count: number, level: Daily
 export const GROUP_SIZE = 5;
 
 // Keep initial learning, forgotten cards and interrupted consolidation disjoint.
-export function wordQueues(cards:VocabCard[],plan:DailyVocabPlan,now=Date.now()){
-  const fresh=cards.filter(isPendingLearn);
+export function missingDailyWords(plan: DailyVocabPlan){
+  return Math.max(0,plan.dailyCount-new Set(plan.drawnCardIds).size);
+}
+
+export function wordQueues(cards:VocabCard[],plan:DailyVocabPlan){
+  const drawn=new Set(plan.drawnCardIds);
+  const fresh=cards.filter(isPendingLearn).sort((a,b)=>Number(drawn.has(a.id))-Number(drawn.has(b.id)));
   const known=cards.filter(c=>!isPendingLearn(c));
   const relearn=known.filter(c=>c.isForgotten);
   const confirmed=new Set(plan.stage1ConfirmedIds);
@@ -47,7 +52,10 @@ export function wordQueues(cards:VocabCard[],plan:DailyVocabPlan,now=Date.now())
   const check=known.filter(c=>!c.isForgotten && confirmed.has(c.id) && !passed.has(c.id));
   const checking=new Set(check.map(c=>c.id));
   const reviewable=known.filter(c=>!c.isForgotten && !checking.has(c.id));
-  const due=scheduledReviews(reviewable,now);
-  const flash=due.length ? due : buildEbbinghausReviewQueue(reviewable,plan.drawnCardIds,now,plan.dailyCount);
+  const reviewed=new Set([...plan.stage1ConfirmedIds,...plan.stage2ReviewedIds,...plan.stage3PassedIds]);
+  const ordered=reviewable.sort((a,b)=>Number(b.lastResult==='vague')-Number(a.lastResult==='vague')
+    || (a.lastReviewedAt??0)-(b.lastReviewedAt??0));
+  const due=ordered.filter(c=>!reviewed.has(c.id));
+  const flash=(due.length ? due : ordered).slice(0,plan.dailyCount);
   return {fresh,relearn,check,due,flash};
 }

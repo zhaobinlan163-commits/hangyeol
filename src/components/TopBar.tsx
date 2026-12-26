@@ -6,7 +6,6 @@ interface TopBarProps {
   onSelectTab: (tab: ActiveTab) => void;
   onStartDailyReview: () => void;
   onOpenSettings: () => void;
-  dueCount: number;
 }
 
 const NAV_ITEMS: Array<{ id: ActiveTab; label: string; short: string; icon:LucideIcon }> = [
@@ -21,7 +20,6 @@ export function TopBar({
   onSelectTab,
   onStartDailyReview,
   onOpenSettings,
-  dueCount,
 }: TopBarProps) {
   return (
     <>
@@ -84,7 +82,7 @@ export function TopBar({
             onClick={onStartDailyReview}
             className="hidden md:inline-flex px-3 py-1.5 text-xs sm:text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
           >
-            {dueCount > 0 ? `复习 (${dueCount})` : '今日复习'}
+            闪卡复习
           </button>
         </div>
       </div>

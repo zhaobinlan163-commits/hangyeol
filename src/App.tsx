@@ -74,7 +74,7 @@ export default function App() {
     stats.masteredGrammarIds, stats.readGrammarIds, stats.dailyXpGoal, stats.dailyMinutesGoal, stats.lastStudyDate, Math.floor(todayCheckinSeconds / 60),
   ]);
   useEffect(watchVideos,[]);
-  const syncWarning = useAutoSync(syncVersion, mergeCheckins);
+  const {syncWarning,canDraw} = useAutoSync(syncVersion, mergeCheckins);
 
   useEffect(()=>{window.scrollTo(0,0);},[activeTab]);
 
@@ -94,7 +94,6 @@ export default function App() {
         }}
         onStartDailyReview={handleStartDailyReview}
         onOpenSettings={() => setSettingsOpen(true)}
-        dueCount={gardenSummary.dueCount}
       />
 
       {(syncWarning || hasUnsavedProgress()) && (
@@ -200,6 +199,7 @@ export default function App() {
             isKeyPlaying={isKeyPlaying}
             isKeyLoading={isKeyLoading}
             onSetDailyConfig={setDailyVocabConfig}
+            canDraw={canDraw}
             onApplyDailyDrawnWords={applyDailyDrawnWords}
             onRecordEbbinghausOutcome={recordEbbinghausOutcome}
             onRecordReview={recordVocabReview}

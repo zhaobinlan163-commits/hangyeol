@@ -2,7 +2,7 @@ import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import {recordSessionAnswer} from './ebbinghaus';
 import { filterGrammar } from '../data/grammarLibrary';
-import { grammarTasks, dailyDrawRequest, scheduledReviews, studyProgress, wordQueues } from './studyPlan';
+import { grammarTasks, dailyDrawRequest, scheduledReviews, studyProgress, wordQueues, missingDailyWords } from './studyPlan';
 import { createDefaultDailyPlan, planForToday } from '../hooks/useLearningStore';
 import { SEED_VOCAB_CARDS } from '../data/seedData';
 import type { DailyStats } from '../types/learning';
@@ -80,14 +80,34 @@ it('separates unfinished learning, consolidation, forgotten and due cards across
   const weak=recordSessionAnswer({...known,id:'weak'},'forgotten','flashcard',20);
   const checking={...known,id:'check'};
   const today={...plan,stage1ConfirmedIds:['check'],stage3PassedIds:[]};
-  const queues=wordQueues([fresh,known,weak,checking],today,21);
+  const queues=wordQueues([fresh,known,weak,checking],today);
   assert.deepEqual(queues.fresh,[fresh]);
   assert.deepEqual(queues.relearn,[weak]);
   assert.deepEqual(queues.check,[checking]);
   assert.deepEqual(queues.flash,[known]);
   const recovered=recordSessionAnswer(weak,'remembered','review',22);
-  assert.equal(wordQueues([recovered],today,23).relearn.length,0);
+  assert.equal(wordQueues([recovered],today).relearn.length,0);
   assert.equal(recordSessionAnswer(recovered,'remembered','check',24).nextReviewAt,recovered.nextReviewAt);
-  assert.deepEqual(wordQueues([checking],{...today,stage3PassedIds:['check']},25).due,[checking]);
-  assert.equal(wordQueues([fresh],today,25).flash.length,0);
+  assert.deepEqual(wordQueues([checking],{...today,stage3PassedIds:['check']}).due,[]);
+  assert.equal(wordQueues([fresh],today).flash.length,0);
+});
+
+it('fills only the unassigned quota and does not discard words on a decrease',()=>{
+  assert.equal(missingDailyWords(plan),5);
+  assert.equal(missingDailyWords({...plan,drawnCardIds:['a','a','b','c','d']}),1);
+  assert.equal(missingDailyWords({...plan,drawnCardIds:['1','2','3','4','5','6']}),0);
+});
+
+it('prioritizes uncertain words and excludes reviewed words regardless of old time intervals',()=>{
+  const c={...SEED_VOCAB_CARDS[0],stage:2 as const,isForgotten:false,nextReviewAt:Date.now()+99999999};
+  const a={...c,id:'a'},b={...c,id:'b',lastResult:'vague' as const},d={...c,id:'d',nextReviewAt:0};
+  assert.deepEqual(wordQueues([a,b,d],{...plan,stage2ReviewedIds:['d']}).flash,[b,a]);
+});
+
+it('credits one flashcard step without consulting elapsed time, even during extra practice',()=>{
+  const c={...SEED_VOCAB_CARDS[0],stage:2 as const,ebbinghausStep:2,isForgotten:false,nextReviewAt:999999};
+  const first=recordSessionAnswer(c,'remembered','flashcard',1,true);
+  assert.equal(first.ebbinghausStep,3);
+  assert.equal(recordSessionAnswer(first,'remembered','flashcard',first.nextReviewAt+1).ebbinghausStep,3);
+  assert.equal(recordSessionAnswer(first,'remembered','check',first.nextReviewAt+1).ebbinghausStep,3);
 });

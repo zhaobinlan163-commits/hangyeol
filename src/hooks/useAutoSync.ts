@@ -119,5 +119,6 @@ export function useAutoSync(version: object, mergeCheckins: (remote: Record<stri
     return () => window.clearTimeout(timer);
   }, [dirty, code, revision, ready, retryCount]);
 
-  return warning || (code && (!code.startsWith('hg_') || !revision) ? '请先备份，再生成新码' : '');
+  const syncWarning = warning || (code && (!code.startsWith('hg_') || !revision) ? '请先备份，再生成新码' : '');
+  return {syncWarning, canDraw: !code || !isAutoSyncEnabled() || (ready && !syncWarning)};
 }

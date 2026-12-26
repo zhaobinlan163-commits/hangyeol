@@ -212,7 +212,7 @@ export function TopikWordbookBrowser({
           <div
             role="tablist"
             aria-label="TOPIK 官方词书等级筛选"
-            className="flex flex-wrap items-center gap-2"
+            className="grid grid-cols-7 gap-1 sm:flex sm:flex-wrap sm:items-center sm:gap-2"
           >
             {LEVEL_TABS.map((tab) => {
               const isActive = selectedLevel === tab.id;
@@ -227,14 +227,16 @@ export function TopikWordbookBrowser({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => handleSelectLevel(tab.id)}
-                  className={`px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+                  aria-label={tab.label}
+                  className={`min-h-10 px-0 text-[11px] sm:px-3.5 py-2 sm:text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                     isActive
                       ? 'bg-blue-700 border-blue-700 text-white font-semibold'
                       : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
                   }`}
                 >
-                  {tab.label}
-                  {typeof count === 'number' ? ` (${count.toLocaleString()})` : ''}
+                  <span className="sm:hidden">{tab.id==='all'?'全部':tab.label.replace('TOPIK ','')}</span>
+                  <span className="hidden sm:inline">{tab.label}
+                  {typeof count === 'number' ? ` (${count.toLocaleString()})` : ''}</span>
                 </button>
               );
             })}

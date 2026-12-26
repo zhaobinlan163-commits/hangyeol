@@ -1,7 +1,8 @@
+import {WordDots} from './WordDots';
 import { WordButton } from './WordButton';
 import { DailyStudyPlan } from './DailyStudyPlan';
-import { dailyDrawRequest, wordQueues, GROUP_SIZE } from '../utils/studyPlan';
-﻿import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { dailyDrawRequest, missingDailyWords, wordQueues, GROUP_SIZE } from '../utils/studyPlan';
+﻿import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -13,7 +14,6 @@ import {
   Layers,
   Loader2,
   Plus,
-  RefreshCw,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -35,15 +35,11 @@ import type {
 } from '../types/learning';
 import { safeFetchJson } from '../utils/api';
 import {
-  EBBINGHAUS_STEPS,
   isPendingLearn,
-  computeEbbinghausSummary,
-  formatEbbinghausStatus,
 } from '../utils/ebbinghaus';
 import {
   computeGardenSummary,
   countByTopikLevel,
-  isCardDue,
 } from '../utils/srs';
 import { DailyVocabSession } from './DailyVocabSession';
 import { GrowthStageIcon } from './GrowthStageIcon';
@@ -106,6 +102,7 @@ interface VocabGardenViewProps {
   isKeyPlaying: (text: string, slow?: boolean) => boolean;
   isKeyLoading: (text: string, slow?: boolean) => boolean;
   onSetDailyConfig: (dailyCount: number, targetLevel: DailyTargetLevel) => void;
+  canDraw:boolean;
   onApplyDailyDrawnWords: (
     words: OfficialTopikWord[],
     level: DailyTargetLevel,
@@ -143,7 +140,7 @@ export function VocabGardenView({
   isKeyPlaying,
   isKeyLoading,
   onSetDailyConfig,
-  onApplyDailyDrawnWords,
+  onApplyDailyDrawnWords, canDraw,
   onRecordEbbinghausOutcome,
   onRecordReview,
   onUpdateMem,
@@ -193,10 +190,7 @@ export function VocabGardenView({
   });
   const [isDrawingDaily, setIsDrawingDaily] = useState(false);
   const [drawError, setDrawError] = useState<string | null>(null);
-  const [drawPoolMeta, setDrawPoolMeta] = useState<{
-    remainingPoolCount: number;
-    totalLevelPoolCount: number;
-  } | null>(null);
+  const [retry,setRetry]=useState(0);
 
   // Active 3-Stage / Flashcard Session State
   const [activeSession, setActiveSession] = useState<{
@@ -232,69 +226,52 @@ export function VocabGardenView({
     [cards]
   );
 
-  const nowSecond = Math.floor(Date.now() / 1000);
-  const ebbinghausSummary = useMemo(() => computeEbbinghausSummary(cards, nowSecond * 1000), [cards, nowSecond]);
-
-  const [startDrawn,setStartDrawn]=useState(false);
-  const queues=useMemo(()=>wordQueues(cards,dailyPlan,nowSecond*1000),[cards,dailyPlan,nowSecond]);
+  const queues=useMemo(()=>wordQueues(cards,dailyPlan),[cards,dailyPlan]);
+  const dueIds=useMemo(()=>new Set(queues.due.map(c=>c.id)),[queues]);
   const remaining=queues.relearn.length+queues.check.length+queues.fresh.length;
-  const drawDailyTopikDeck = useCallback(
-    async (countToDraw: number, levelToDraw: DailyTargetLevel, forceNewBatch = false, start=false) => {
+  const missing=missingDailyWords(dailyPlan);
+  const {dateKey,targetLevel,dailyCount}=dailyPlan;
+  useEffect(()=>{
+    const online=()=>setRetry(n=>n+1);
+    window.addEventListener('online',online);
+    return ()=>window.removeEventListener('online',online);
+  },[]);
+
+  useEffect(()=>{
+    setDrawError(null);
+    setIsDrawingDaily(false);
+    if(!canDraw || !missing || activeSession) return;
+    const controller=new AbortController();
+    const {signal}=controller;
+    const timer=window.setTimeout(async()=>{
       setIsDrawingDaily(true);
-      setDrawError(null);
-      try {
-
-        const seed = `${dailyPlan.dateKey}-${levelToDraw}-${countToDraw}-${
-          forceNewBatch ? dailyPlan.drawNonce + 1 + Date.now() % 997 : dailyPlan.drawNonce
-        }`;
-
-        const data = await safeFetchJson<DailyDrawResponse>(
-          '/api/topik/daily-draw',
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(dailyDrawRequest(cards, countToDraw, levelToDraw, seed)),
-          },
-          '从 TOPIK 官方词库抽取今日词单失败'
-        );
-
-        if (!data.words || data.words.length === 0) {
-          setDrawError('这个级别里没有更多新词了：可以切换 TOPIK 等级，或明天再来。');
-          return;
-        }
-
-        const ids = onApplyDailyDrawnWords(data.words, levelToDraw, countToDraw, true);
-        setDrawPoolMeta({
-          remainingPoolCount: data.remainingPoolCount,
-          totalLevelPoolCount: data.totalLevelPoolCount,
-        });
-        if (ids.length > 0) {
-          setSelectedCardId(ids[0]);
-          if(start) setStartDrawn(true);
-        }
-      } catch (err) {
-        setDrawError(err instanceof Error ? err.message : '抽取今日 TOPIK 单词失败，请重试。');
-      } finally {
-        setIsDrawingDaily(false);
+      try{
+        const request=dailyDrawRequest(cards,missing,targetLevel,dateKey+'-'+targetLevel);
+        const data=await safeFetchJson<DailyDrawResponse>('/api/topik/daily-draw',{
+          method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),signal
+        },'词单加载失败');
+        if(signal.aborted) return;
+        // The legacy endpoint may return at least five items even for a one-word top-up.
+        const words=data.words.slice(0,missing);
+        if(!words.length){setDrawError('本级已学完，请换级别');return;}
+        const ids=onApplyDailyDrawnWords(words,targetLevel,dailyCount,false);
+        if(ids.length) setSelectedCardId(id=>id ?? ids[0]);
+      }catch{
+        if(!signal.aborted) setDrawError('词单加载失败');
+      }finally{
+        if(!signal.aborted) setIsDrawingDaily(false);
       }
-    },
-    [cards, dailyPlan.dateKey, dailyPlan.drawNonce, onApplyDailyDrawnWords]
-  );
-
-  // 不再自动抽词：新用户词库为空，由用户点「抽取 N 词」开始
+    },400);
+    return ()=>{window.clearTimeout(timer);controller.abort();};
+  },[cards,canDraw,missing,dateKey,targetLevel,dailyCount,activeSession,retry,onApplyDailyDrawnWords]);
 
   const startLearning=()=>{
     if(queues.relearn.length) setActiveSession({stage:'learn',queue:queues.relearn.slice(0,GROUP_SIZE)});
     else if(queues.check.length) setActiveSession({stage:'check',queue:queues.check.slice(0,GROUP_SIZE)});
     else if(queues.fresh.length) setActiveSession({stage:'learn',queue:queues.fresh.slice(0,GROUP_SIZE)});
-    else if(!isDrawingDaily) void drawDailyTopikDeck(draftCount,draftLevel,true,true);
   };
 
-  useEffect(()=>{
-    if(!startDrawn) return;
-    setStartDrawn(false);
-    if(queues.fresh.length) setActiveSession({stage:'learn',queue:queues.fresh.slice(0,GROUP_SIZE)});
-  },[startDrawn,queues]);
+
 
   const handledLaunch = useRef(0);
   useEffect(()=>{
@@ -325,7 +302,7 @@ export function VocabGardenView({
         : scopedByTopikCards;
 
     return basePool.filter((card) => {
-      if (filter === 'due' && !isCardDue(card) && !card.isForgotten) return false;
+      if (filter === 'due' && !dueIds.has(card.id)) return false;
       if (filter === 'bloomed' && card.stage !== 5) return false;
       if (filter === 'video' && card.category !== '视频收藏') return false;
       if (!q) return true;
@@ -338,7 +315,7 @@ export function VocabGardenView({
         (card.topikLevel || '').toLowerCase().includes(q)
       );
     });
-  }, [filter, todayDrawnCards, forgottenCards, scopedByTopikCards, searchQuery]);
+  }, [filter, todayDrawnCards, forgottenCards, scopedByTopikCards, searchQuery,dueIds]);
 
   const visibleCards =
     listMode === 'all'
@@ -359,7 +336,6 @@ export function VocabGardenView({
     if (next) setSelectedCardId(next.id);
   };
 
-  const inspectedEbbinghaus = inspectedCard ? formatEbbinghausStatus(inspectedCard) : null;
 
   const handleAddCustomSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -385,8 +361,6 @@ export function VocabGardenView({
     setShowAddForm(false);
   };
 
-  const configChanged =
-    draftCount !== dailyPlan.dailyCount || draftLevel !== dailyPlan.targetLevel;
 
   // Render Active 3-Stage or Flashcard Session
   if (subView === 'practice' && !activeSession) {
@@ -406,7 +380,8 @@ export function VocabGardenView({
         speakKorean={speakKorean}
         isKeyPlaying={isKeyPlaying}
         isKeyLoading={isKeyLoading}
-        onRecordOutcome={onRecordEbbinghausOutcome}
+        onRecordOutcome={(id,result,phase)=>onRecordEbbinghausOutcome(id,result,phase,
+          phase==='flashcard' && !dailyPlan.stage2ReviewedIds.includes(id) && !dailyPlan.stage1ConfirmedIds.includes(id))}
         onExit={() => setActiveSession(null)}
         onSwitchStage={(stage,queue)=>setActiveSession({stage,queue})}
         autoSpeak={autoSpeak}
@@ -494,7 +469,8 @@ export function VocabGardenView({
           >
             <DailyStudyPlan plan={dailyPlan} stats={stats} onGrammar={onDailyGrammar}
               expanded={showPlan} onToggle={()=>setShowPlan(!showPlan)} />
-            {!showPlan && drawError && <p role="alert" className="text-xs text-rose-700">{drawError}</p>}
+            {drawError && <button type="button" aria-label="重试加载" onClick={()=>setRetry(n=>n+1)}
+              className="inline-flex gap-2 text-xs text-rose-700 items-center py-2">{drawError} ↻</button>}
             <div id="draw-options" hidden={!showPlan}>
               {/* Adjustable Quota & Level Control Panel */}
               <div className="w-full p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-3.5 shrink-0">
@@ -549,26 +525,14 @@ export function VocabGardenView({
                     ))}
                   </div>
 
-                  <div className="flex items-center gap-1.5">
-                    <label htmlFor="daily-level-select" className="sr-only">
-                      抽词 TOPIK 级别
-                    </label>
-                    <select
-                      id="daily-level-select"
-                      value={draftLevel}
-                      onChange={(e) => {
-                        const lvl = e.target.value as DailyTargetLevel;
-                        setDraftLevel(lvl);
-                        onSetDailyConfig(draftCount, lvl);
-                      }}
-                      className="px-2.5 py-1 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 focus:outline-none focus:border-blue-600 cursor-pointer"
-                    >
-                      {DAILY_LEVEL_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="w-full">
+                    <div role="group" aria-label="TOPIK 级别" className="grid grid-cols-7 gap-1">
+                      {DAILY_LEVEL_OPTIONS.map(opt=><button type="button" key={opt.id} aria-label={opt.label}
+                        aria-pressed={draftLevel===opt.id} onClick={()=>{setDraftLevel(opt.id);onSetDailyConfig(draftCount,opt.id);}}
+                        className="min-w-0 min-h-10 rounded-lg bg-white px-0 text-[11px] sm:text-xs text-slate-600 aria-pressed:bg-blue-700 aria-pressed:text-white">
+                        {opt.id==='all'?'全部':opt.label.replace('TOPIK ','')}
+                      </button>)}
+                    </div>
                   </div>
                 </div>
 
@@ -597,91 +561,31 @@ export function VocabGardenView({
                     <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
 
-                  <span className="text-[11px] text-slate-500 tabular-nums flex-1">
-                    已抽 {todayDrawnCards.length}
-                    {drawPoolMeta ? ` · 余 ${drawPoolMeta.remainingPoolCount}` : ''}
-                  </span>
-
-                  <button
-                    type="button"
-                    disabled={isDrawingDaily}
-                    data-testid="draw-daily-words-btn"
-                    onClick={() => void drawDailyTopikDeck(draftCount, draftLevel, true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-400 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {isDrawingDaily ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                    )}
-                    {configChanged || todayDrawnCards.length === 0
-                      ? `抽取 ${draftCount} 词`
-                      : '换一批'}
-                  </button>
+                  <span className="text-xs text-slate-500">今日已加入 {dailyPlan.drawnCardIds.length} 词</span>
                 </div>
-
-                {drawError && (
-                  <p role="alert" className="text-xs text-rose-700 flex items-center gap-1.5">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    {drawError}
-                  </p>
-                )}
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <button type="button" data-testid="launch-stage-learn" disabled={isDrawingDaily}
+              <button type="button" data-testid="launch-stage-learn" disabled={!remaining}
                 onClick={startLearning}
                 className="rounded-xl bg-blue-700 text-white py-4 font-semibold hover:bg-blue-800 disabled:opacity-60">
                 学习
                 <span className="block mt-1 text-xs font-normal text-blue-100">
-                  {isDrawingDaily ? '抽词中…' : queues.relearn.length ? '重学 '+queues.relearn.length+' 词'
+                  {queues.relearn.length ? '重学 '+queues.relearn.length+' 词'
                     : queues.check.length ? '巩固 '+queues.check.length+' 词'
-                    : queues.fresh.length ? '待学 '+queues.fresh.length+' 词' : '抽取 '+draftCount+' 词'}
+                    : queues.fresh.length ? '待学 '+queues.fresh.length+' 词' : drawError?'暂无新词':!canDraw?'等待同步':missing ? '准备中' : '已完成'}
                 </span>
               </button>
-              <button type="button" data-testid="launch-stage-review" disabled={!queues.flash.length || isDrawingDaily}
+              <button type="button" data-testid="launch-stage-review" disabled={!queues.flash.length}
                 onClick={()=>setActiveSession({stage:'flashcard',queue:queues.flash})}
                 className="rounded-xl bg-blue-50 text-blue-800 border border-blue-100 py-4 font-semibold hover:bg-blue-100 disabled:opacity-60">
                 复习
                 <span className="block mt-1 text-xs font-normal">
-                  {queues.due.length ? '到期 '+queues.due.length+' 词' : queues.flash.length ? '提前闪卡' : '暂无到期'}
+                  {queues.due.length ? '待复习 '+queues.flash.length+' 词' : queues.flash.length ? '再练一轮' : '暂无复习'}
                 </span>
               </button>
             </div>
-            <details className="hidden lg:block text-sm text-slate-600">
-              <summary className="cursor-pointer py-1">记忆分布</summary>
-            <div className="hidden lg:grid pt-4 border-t border-slate-100 lg:grid-cols-4 gap-4">
-              <div>
-                <p className="text-xs text-slate-500">没记住 · 待优先回炉</p>
-                <p className="text-xl font-bold text-rose-700 tabular-nums mt-0.5">
-                  {ebbinghausSummary.forgottenCount}{' '}
-                  <span className="text-xs font-normal text-slate-500">词 (5分钟节点)</span>
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">短期巩固 (5分–12时)</p>
-                <p className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">
-                  {ebbinghausSummary.shortTermCount}{' '}
-                  <span className="text-xs font-normal text-slate-500">词</span>
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">中期强化 (1天–4天)</p>
-                <p className="text-xl font-bold text-blue-700 tabular-nums mt-0.5">
-                  {ebbinghausSummary.midTermCount}{' '}
-                  <span className="text-xs font-normal text-slate-500">词</span>
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">长期牢固 (7天–30天)</p>
-                <p className="text-xl font-bold text-emerald-700 tabular-nums mt-0.5">
-                  {ebbinghausSummary.longTermCount}{' '}
-                  <span className="text-xs font-normal text-slate-500">词 · 正确率 {summary.accuracyPercent}%</span>
-                </p>
-              </div>
-            </div>
-            </details>
           </section>
 
           {/* Two-Zone Wordbook & Inspector */}
@@ -734,7 +638,7 @@ export function VocabGardenView({
                       ['today', `今日词单 (${todayDrawnCards.length})`],
                       ['forgotten', `没记住 (${forgottenCards.length})`],
                       ['all', `全部 (${scopedByTopikCards.length})`],
-                      ['due', `待复习 (${ebbinghausSummary.dueNowCount})`],
+                      ['due', `待复习 (${dueIds.size})`],
                       ['bloomed', `已掌握 (${summary.bloomedCount})`],
                       ['video', '视频收藏'],
                     ] as Array<[FilterMode, string]>
@@ -775,7 +679,7 @@ export function VocabGardenView({
                         key={tab.id}
                         type="button"
                         onClick={() => setTopikFilter(tab.id)}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+                        className={`px-2 py-1.5 text-[11px] sm:px-3 sm:text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                           isActive
                             ? 'bg-blue-700 border-blue-700 text-white font-semibold'
                             : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
@@ -972,14 +876,13 @@ export function VocabGardenView({
                   {filter === 'forgotten'
                     ? '太棒了！目前没有标记为「没记住」的错词。'
                     : filter === 'today' && isDrawingDaily
-                    ? '正在从 TOPIK 官方词库抽取今日词单……'
-                    : '当前筛选条件下暂无词汇。可点击上方按钮抽取今日词单，或切换筛选查看全部词库。'}
+                    ? '准备词单…'
+                    : '暂无匹配词汇'}
                 </div>
               ) : (
                 <ul className="divide-y divide-slate-100" data-testid="vocab-list">
                   {visibleCards.map((card) => {
                     const isSelected = inspectedCard?.id === card.id;
-                    const ebStatus = formatEbbinghausStatus(card);
                     const isConfirmedToday = dailyPlan.stage1ConfirmedIds.includes(card.id);
                     return (
                       <li key={card.id}>
@@ -1007,15 +910,15 @@ export function VocabGardenView({
                               )}
                               {card.isForgotten ? (
                                 <span className="text-xs font-semibold text-rose-700">
-                                  · 没记住 ({ebStatus.nextReviewText})
+                                  · 待重学
                                 </span>
                               ) : isConfirmedToday && filter === 'today' ? (
                                 <span className="text-xs font-medium text-emerald-700 inline-flex items-center gap-0.5">
                                   · <CheckCircle2 className="w-3 h-3" aria-hidden="true" /> 已初学确认
                                 </span>
-                              ) : ebStatus.isDue ? (
+                              ) : dueIds.has(card.id) ? (
                                 <span className="text-xs font-medium text-amber-700">
-                                  · 曲线到期
+                                  · 待复习
                                 </span>
                               ) : null}
                             </div>
@@ -1059,10 +962,10 @@ export function VocabGardenView({
 
             {/* Right Zone: Selected Word Detail + Ebbinghaus Curve Card (5 cols) */}
             <aside
-              aria-label="词汇详情与艾宾浩斯进度"
+              aria-label="词汇详情与记忆进度"
               className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-5 lg:sticky lg:top-24"
             >
-              {inspectedCard && inspectedEbbinghaus ? (
+              {inspectedCard ? (
                 <>
                   <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
                     <button
@@ -1147,44 +1050,7 @@ export function VocabGardenView({
 
                     {/* Ebbinghaus Curve Card Status */}
                     <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-slate-700">
-                          进度 · {inspectedEbbinghaus.stepLabel}
-                        </span>
-                        <span
-                          className={`font-semibold ${
-                            inspectedEbbinghaus.isForgotten
-                              ? 'text-rose-700'
-                              : inspectedEbbinghaus.isDue
-                              ? 'text-amber-700'
-                              : 'text-emerald-700'
-                          }`}
-                        >
-                          {inspectedEbbinghaus.nextReviewText}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-9 gap-1">
-                        {EBBINGHAUS_STEPS.map((node) => {
-                          const isCurrent = node.step === inspectedEbbinghaus.stepIndex;
-                          const isDone = node.step < inspectedEbbinghaus.stepIndex;
-                          return (
-                            <div
-                              key={node.step}
-                              className={`text-center py-0.5 rounded text-[10px] font-medium tabular-nums border ${
-                                isCurrent
-                                  ? inspectedCard.isForgotten
-                                    ? 'bg-rose-600 text-white border-rose-600'
-                                    : 'bg-blue-700 text-white border-blue-700'
-                                  : isDone
-                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                  : 'bg-white text-slate-500 border-slate-200'
-                              }`}
-                            >
-                              {node.shortLabel}
-                            </div>
-                          );
-                        })}
-                      </div>
+                      <div className="flex justify-between text-xs"><span>进度</span><WordDots card={inspectedCard}/></div>
                       <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
                         <GrowthStageIcon stage={inspectedCard.stage} />
                         <span>
@@ -1309,7 +1175,7 @@ export function VocabGardenView({
                 </>
               ) : (
                 <p className="text-sm text-slate-500">
-                  选择左侧任意词汇查看音变、艾宾浩斯节点、助记法与例句。
+                  选择单词查看详情
                 </p>
               )}
             </aside>

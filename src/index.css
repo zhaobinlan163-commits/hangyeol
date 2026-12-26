@@ -60,3 +60,12 @@
   .gap-6 { gap: calc(var(--spacing) * 3); }
   .gap-4 { gap: calc(var(--spacing) * 2); }
 }
+
+@media (max-width: 639px) {
+  /* Keep mobile keyboards from zooming the page on focus. */
+  input:not([type]), input:is([type="text"], [type="search"], [type="password"], [type="url"], [type="number"]),
+  textarea, select {
+    min-width: 0;
+    font-size: 16px;
+  }
+}

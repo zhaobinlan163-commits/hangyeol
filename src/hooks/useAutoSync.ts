@@ -16,12 +16,31 @@ export function useAutoSync(version: object, mergeCheckins: (remote: Record<stri
   useEffect(() => { latest.current = version; }, [version]);
   const [initial, setInitial] = useState(binding);
   useEffect(() => {
-    const retry = () => { setReady(false); setInitial(binding()); };
+    const retry = () => {
+      if (!isAutoSyncEnabled() || !code.startsWith('hg_') || !revision) return;
+      setReady(false);
+      if (getProgressCode() !== code || localRevision(code) !== revision) {
+        setWarning('其他页面已同步，请刷新');
+        return;
+      }
+      setRetryCount(0);
+      setInitial({code, revision});
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) retry();
+    };
     window.addEventListener('online', retry);
-    return () => window.removeEventListener('online', retry);
-  }, []);
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', retry);
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [code, revision]);
   const [ready, setReady] = useState(false);
   const [warning, setWarning] = useState('');
+  const [retryCount,setRetryCount] = useState(0);
 
   // 旧设备的存档保留原样，版本不一致时只合并单调递增的打卡记录。
   useEffect(() => {
@@ -56,6 +75,7 @@ export function useAutoSync(version: object, mergeCheckins: (remote: Record<stri
   useEffect(() => {
     const refresh = (event: Event) => {
       if (!(event as CustomEvent).detail?.automatic) uploaded.current = latest.current;
+      setRetryCount(0);
       setBinding(binding());
       setReady(true);
       setWarning('');
@@ -64,8 +84,10 @@ export function useAutoSync(version: object, mergeCheckins: (remote: Record<stri
     return () => window.removeEventListener('hangyeol-sync-change', refresh);
   }, []);
 
+  // One timer per dirty period so continuous typing cannot postpone sync indefinitely.
+  const dirty = uploaded.current !== version;
   useEffect(() => {
-    if (!ready || uploaded.current === version || !code || !revision || !isAutoSyncEnabled()) return;
+    if (!ready || !dirty || !code || !revision || !isAutoSyncEnabled()) return;
     const current = () => code === getProgressCode() && revision === localRevision(code) && isAutoSyncEnabled();
     const timer = window.setTimeout(async () => {
       if (!current()) {
@@ -73,18 +95,29 @@ export function useAutoSync(version: object, mergeCheckins: (remote: Record<stri
         return;
       }
       try {
+        const sending = latest.current;
         const saved = await uploadProgress(code, revision);
         if (!current()) return;
-        uploaded.current = version;
+        setRetryCount(0);
+        uploaded.current = sending;
         markSynced(saved.savedAt);
         bindProgress(code, saved.revision, true);
       } catch (error) {
-        if (current()) setWarning(error instanceof Error && error.message.includes('容量') ?
-          '存档超出容量，请先导出' : '未同步，请点同步重试');
+        if (!current()) return;
+        if (error instanceof Error && error.message.includes('云端已更新')) {
+          setReady(false);
+          setWarning('云端有更新，请同步');
+        } else {
+          if (error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError')) {
+            setRetryCount(count => Math.min(count + 1, 3));
+          }
+          setWarning(error instanceof Error && error.message.includes('容量') ?
+            '存档超出容量，请先导出' : '未同步，请点同步重试');
+        }
       }
-    }, 8000);
+    }, 8000 * 2 ** retryCount);
     return () => window.clearTimeout(timer);
-  }, [version, code, revision, ready]);
+  }, [dirty, code, revision, ready, retryCount]);
 
   return warning || (code && (!code.startsWith('hg_') || !revision) ? '请先备份，再生成新码' : '');
 }

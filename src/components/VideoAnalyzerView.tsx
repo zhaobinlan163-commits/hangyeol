@@ -705,7 +705,7 @@ export function VideoAnalyzerView({
                         max={activeLesson.durationSec}
                         value={currentTimeSec}
                         onChange={(e) => setCurrentTimeSec(Number(e.target.value))}
-                        className="flex-1 accent-blue-500 cursor-pointer"
+                        className="flex-1 min-w-0 accent-blue-500 cursor-pointer"
                       />
 
                       <button
@@ -723,7 +723,7 @@ export function VideoAnalyzerView({
                             speakKorean(activeCue.korean, { slow: playbackRate === 0.75 })
                           }
                           aria-label="朗读当前台词"
-                          className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+                          className="max-sm:min-h-9 max-sm:px-2 inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
                           听本句

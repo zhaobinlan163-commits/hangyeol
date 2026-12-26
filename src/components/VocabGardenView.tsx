@@ -482,7 +482,7 @@ export function VocabGardenView({
   return (
     <div className="space-y-3">
       {/* Top 2-Mode Switcher: Daily Plan & Garden vs 4,056-Word Official TOPIK Book */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 max-sm:gap-1">
         <div
           role="tablist"
           aria-label="词库模式切换"
@@ -493,7 +493,7 @@ export function VocabGardenView({
             role="tab"
             aria-selected={subView === 'garden'}
             onClick={() => setSubView('garden')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+            className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums max-sm:px-2 max-sm:gap-1 max-sm:min-h-10 ${
               subView === 'garden'
                 ? 'bg-white text-slate-900 font-semibold shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -507,20 +507,20 @@ export function VocabGardenView({
             role="tab"
             aria-selected={subView === 'official_book'}
             onClick={() => setSubView('official_book')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+            className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums max-sm:px-2 max-sm:gap-1 max-sm:min-h-10 ${
               subView === 'official_book'
                 ? 'bg-white text-blue-700 font-semibold shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <BookOpen className="w-4 h-4 text-blue-700" aria-hidden="true" />
-            TOPIK词书 (4,056)
+            TOPIK词书<span className="hidden sm:inline">(4,056)</span>
           </button>
         </div>
 
         {subView === 'garden' && (
           <div className="flex gap-3 text-xs font-semibold text-blue-700">
-          <button type="button" data-testid="open-practice" onClick={() => setSubView('practice')}>练习 →</button>
+          <button type="button" data-testid="open-practice" className="max-sm:min-h-11 max-sm:px-2 max-sm:bg-blue-50 max-sm:rounded-xl max-sm:text-sm" onClick={() => setSubView('practice')}>练习 →</button>
           <button
             type="button"
             onClick={() => setSubView('official_book')}

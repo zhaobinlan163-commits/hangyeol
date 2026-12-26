@@ -16,7 +16,7 @@ export function DailyOverviewBar({ stats, learned, wordGoal, onStats }: DailyOve
       className="bg-white border-b border-slate-200/80"
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-1.5">
-        <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 text-[11px] sm:text-xs text-slate-600">
+        <div className="grid items-center grid-cols-[1fr_1fr_1fr_auto] gap-2 text-[11px] sm:text-xs text-slate-600">
           <span className="flex items-baseline justify-center gap-1 min-w-0">
             <span className="text-blue-700 font-medium shrink-0">XP</span>
             <span className="font-semibold text-slate-900 tabular-nums truncate">
@@ -38,7 +38,7 @@ export function DailyOverviewBar({ stats, learned, wordGoal, onStats }: DailyOve
               {formatPracticeDuration(stats.todayPracticeSeconds)}
             </span>
           </span>
-          <button type="button" onClick={onStats} className="font-semibold text-blue-700 px-1" aria-haspopup="dialog">统计</button>
+          <button type="button" onClick={onStats} className="font-semibold text-blue-700 px-1 max-sm:min-h-10 max-sm:min-w-10 max-sm:rounded-lg max-sm:bg-blue-50 max-sm:text-xs" aria-haspopup="dialog">统计</button>
         </div>
       </div>
     </section>

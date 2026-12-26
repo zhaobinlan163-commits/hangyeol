@@ -168,14 +168,19 @@ export function capacitySummary() {
   return { bytes, papers: Array.isArray(papers) ? papers.length : 0, unsaved:unsaved.size > 0 };
 }
 
-export async function uploadProgress(code: string, revision: string) {
+export async function uploadProgress(code: string, revision: string, merged?: Record<string, unknown>) {
   if (unsaved.size) throw new Error('本机存储不足，请先导出');
   const payload = collectProgress();
+  if (merged) {
+    for (const key of PROGRESS_KEYS) {
+      if (merged[key] !== undefined) payload[key] = merged[key];
+    }
+  }
   if (PROGRESS_KEYS.some(key => key !== 'hangyeol_practice_v1' && payload[key] === undefined)) throw new Error('本机存档不完整');
   const body = JSON.stringify(payload);
   if (new Blob([body]).size > maxProgressBytes) throw Error('存档超出容量，请先导出');
   const res = await fetch('/api/progress', {
-    method: 'POST',
+    method: 'POST', signal: AbortSignal.timeout(30000),
     headers: { 'Content-Type': 'application/json', 'x-progress-code': code, 'x-progress-revision': revision },
     body,
   });
@@ -186,7 +191,7 @@ export async function uploadProgress(code: string, revision: string) {
 }
 
 export async function downloadProgress(code: string) {
-  const res = await fetch('/api/progress', { cache: 'no-store', headers: { 'x-progress-code': code } });
+  const res = await fetch('/api/progress', { cache: 'no-store', signal: AbortSignal.timeout(30000), headers: { 'x-progress-code': code } });
   const data = await res.json();
   if (!res.ok || !data.revision || typeof data.exists !== 'boolean' || (data.exists && !data.data)) {
     throw new Error('无法确认云端存档版本');

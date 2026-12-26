@@ -750,6 +750,7 @@ export function DailyVocabSession({
                 <button
                   type="button"
                   onClick={handleLearnMarkNotYet}
+                  aria-label="没记住"
                   data-testid="learn-mark-forgotten-btn"
                   className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors cursor-pointer"
                 >
@@ -762,6 +763,7 @@ export function DailyVocabSession({
                     setIsFlipped(false);
                     setLearnPhase('confirm');
                   }}
+                  aria-label="进入确认"
                   data-testid="learn-start-confirm-btn"
                   className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl transition-colors cursor-pointer"
                 >

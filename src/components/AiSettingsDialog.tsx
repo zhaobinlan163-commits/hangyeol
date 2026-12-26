@@ -69,6 +69,13 @@ export function AiSettingsDialog({ syncWarning, open, onClose, onSaved }: AiSett
     }
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const updateTime = () => setLastSync(getLastSync());
+    window.addEventListener('hangyeol-sync-change', updateTime);
+    return () => window.removeEventListener('hangyeol-sync-change', updateTime);
+  }, [open]);
+
   if (!open) return null;
 
   const buildHeaders = (target: AiConfig): Record<string, string> => {
@@ -252,13 +259,15 @@ export function AiSettingsDialog({ syncWarning, open, onClose, onSaved }: AiSett
         if (!window.confirm('合并两端进度并刷新？本机原数据可从「上次备份」导出。')) return;
       }
       await backupLocal(before);
-      await saveBase(remote.revision, remote.data);
       if (localRevision(code) !== revision) throw new Error();
-      // Local-first: reload will upload the merged result against this exact cloud version.
       const result = restore ? cloud : reconcile(snapshot(collectProgress()), cloud, base, choice).result;
+      // Finish the conditional write before reloading. A conflict leaves the original device intact.
+      const saved = restore ? null : await uploadProgress(code, remote.revision, result);
+      if (restore) await saveBase(remote.revision, remote.data);
+      if (localRevision(code) !== revision) throw new Error();
       applyProgress(result);
-      bindProgress(code, remote.revision);
-      if (restore) markSynced(new Date().toISOString());
+      bindProgress(code, saved?.revision ?? remote.revision);
+      markSynced(saved?.savedAt ?? new Date().toISOString());
       window.location.reload();
     } catch {
       setProgressStatus({ tone: 'error', text: '同步未完成，请导出备份并检查网络、存档和容量。' });
@@ -288,7 +297,7 @@ export function AiSettingsDialog({ syncWarning, open, onClose, onSaved }: AiSett
       aria-modal="true"
       aria-labelledby="ai-settings-title"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && progressStatus.tone !== 'busy') onClose();
       }}
     >
       <div className="w-full max-w-lg min-w-0 my-2 sm:my-8 bg-white rounded-2xl shadow-xl border border-slate-200">
@@ -300,6 +309,7 @@ export function AiSettingsDialog({ syncWarning, open, onClose, onSaved }: AiSett
           <button
             type="button"
             onClick={onClose}
+            disabled={progressStatus.tone === 'busy'}
             aria-label="关闭设置"
             className="p-3 sm:p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
           >
@@ -403,7 +413,7 @@ export function AiSettingsDialog({ syncWarning, open, onClose, onSaved }: AiSett
           <hr className="border-slate-100" />
 
           {/* 进度存档 */}
-          <section className="space-y-3">
+          <fieldset className="min-w-0 space-y-3" disabled={progressStatus.tone === 'busy'}>
             <div>
               <h3 className="text-sm font-semibold text-slate-900">学习进度</h3>
               <p className="mt-1 text-xs text-slate-500 leading-relaxed">
@@ -524,7 +534,7 @@ export function AiSettingsDialog({ syncWarning, open, onClose, onSaved }: AiSett
                 清空本机学习数据
               </button>
             </div>
-          </section>
+          </fieldset>
         </div>
       </div>
     </div>

@@ -71,3 +71,18 @@ it('keeps unsaved edits exportable and prevents stale uploads when storage is fu
   storage.setItem = write;
   persistLearning('hangyeol_notes_v1',notes);
 });
+
+it('uploads a merged snapshot in one request without replacing local data on conflict', async t => {
+  const {data} = fixture();
+  const before = new Map(data);
+  const incoming = {hangyeol_notes_v1:[{id:'remote'}],hangyeol_progress_code_v1:'private'};
+  t.mock.method(globalThis,'fetch',async (_url:string, init:RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    assert.deepEqual(body.hangyeol_notes_v1,incoming.hangyeol_notes_v1);
+    assert.ok(!Object.hasOwn(body,'hangyeol_progress_code_v1'));
+    assert.equal(new Headers(init.headers).get('x-progress-revision'),'remote-version');
+    return Response.json({error:'conflict'},{status:409});
+  });
+  await assert.rejects(uploadProgress('demo','remote-version',incoming),/conflict/);
+  assert.deepEqual(data,before);
+});

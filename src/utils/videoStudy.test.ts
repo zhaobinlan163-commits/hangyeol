@@ -1,6 +1,6 @@
 import {it} from 'node:test';
 import assert from 'node:assert/strict';
-import {analysisKey, analyzeOnce, cueAt} from './videoStudy';
+import {analysisKey, analyzeOnce, cueAt, upcomingCues, ObsoletePrefetch} from './videoStudy';
 import {parseTranscriptText} from './korean';
 import {CURATED_VIDEO_LESSONS} from '../data/seedData';
 
@@ -38,4 +38,28 @@ it('follows pasted YouTube timestamps until the next line',()=>{
   const cues=parseTranscriptText('0:04\n하나\n0:14\n둘');
   assert.equal(cueAt(cues,13.9)?.korean,'하나');
   assert.equal(cueAt(cues,14)?.korean,'둘');
+});
+
+it('limits lookahead to the next two positions and skips repeated or built-in captions',()=>{
+  const cues=['현재','하나','둘','셋'].map((korean,i)=>({id:String(i),korean,startSec:i,endSec:i+1,chinese:''}));
+  assert.deepEqual(upcomingCues(cues,'0'),cues.slice(1,3));
+  assert.deepEqual(upcomingCues(cues,'2'),[cues[3]]);
+  assert.deepEqual(upcomingCues(cues,'3'),[]);
+  assert.deepEqual(upcomingCues(cues,'missing'),[]);
+  assert.deepEqual(upcomingCues([cues[0],{...cues[1],preParsed:CURATED_VIDEO_LESSONS[0].cues[0].preParsed},...cues.slice(2)],'0'),[cues[2]]);
+  cues[2].korean=' 하나 ';
+  assert.deepEqual(upcomingCues(cues,'0'),[cues[1]]);
+});
+
+it('cancels stale work before billing and lets a foreground click take over',async()=>{
+  const result=CURATED_VIDEO_LESSONS[0].cues[0].preParsed!;
+  const key=analysisKey('cancel','테스트');
+  let calls=0;
+  const generate=async()=>{calls++;return result;};
+  const queued=analyzeOnce(key,generate,false,undefined,()=>false);
+  const user=analyzeOnce(key,generate);
+  await assert.rejects(queued,ObsoletePrefetch);
+  assert.equal(await user,result);
+  await analyzeOnce(key,generate,false,undefined,()=>true);
+  assert.equal(calls,1);
 });

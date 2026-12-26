@@ -105,10 +105,30 @@ export async function cachedAnalysis(key:string) {
   return saved;
 }
 
+// A cached or repeated line still occupies its place in the two-cue window.
+export function upcomingCues(cues:SubtitleCue[],id:string){
+  const index=cues.findIndex(c=>c.id===id);
+  if(index<0) return [];
+  const seen=new Set([analysisKey('',cues[index].korean)]);
+  return cues.slice(index+1,index+3).filter(c=>{
+    const key=analysisKey('',c.korean);
+    if(!c.korean.trim() || c.preParsed || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export class ObsoletePrefetch extends Error {}
+
 export function analyzeOnce(key:string, generate:()=>Promise<ParsedSentence>, force=false,
-  onStorageError=()=>{}) {
+  onStorageError=()=>{}, stillNeeded?:()=>boolean):Promise<ParsedSentence> {
   const active = pending.get(key);
-  if (active) return active;
+  if (active) return active.catch(error=>{
+    // The learner may select a queued cue while its cloud lookup is still running.
+    if(error instanceof ObsoletePrefetch && (!stillNeeded || stillNeeded()))
+      return analyzeOnce(key,generate,force,onStorageError,stillNeeded);
+    throw error;
+  });
   const job = (async () => {
     if (!force) {
       const saved = await cachedAnalysis(key);
@@ -118,6 +138,7 @@ export function analyzeOnce(key:string, generate:()=>Promise<ParsedSentence>, fo
       if (remote) return remote;
       if (analysisUnavailable()) throw Error('暂时无法核对云端解析，请稍后重试');
     }
+    if(stillNeeded && !stillNeeded()) throw new ObsoletePrefetch();
     const data = await generate();
     if (!data.tokens?.length || !data.naturalTranslation) throw Error('拆解不完整，请重试');
     keepRecent(key,data);

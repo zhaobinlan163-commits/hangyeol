@@ -1,3 +1,4 @@
+import {requestAnalysis,useVideoPrefetch} from '../hooks/useVideoPrefetch';
 import {syncVideos, syncVideo, videoStatus} from '../utils/videoSync';
 import { recentAnalysis, savedSentences, selectStoredCue, analysisKey, analyzeOnce, cachedAnalysis, cueAt, lastTrack, saveTrack, listVideos, readTrack, readPosition, savePosition, trackId, type LibraryItem, type VideoTrack } from '../utils/videoStudy';
 import { useYoutubeClock } from '../hooks/useYoutubeClock';
@@ -136,6 +137,10 @@ export function VideoAnalyzerView({
   ).map(c=>c.id)),[activeCues,source,savedKeys]);
   const matched = cueAt(activeCues,currentTimeSec);
   const highlightedId = externalVideo?.videoId && !player.failed ? matched?.id : activeCueId;
+
+  const anchor=highlightedId ?? (currentTimeSec===0 ? activeCueId : '');
+  const prefetch=useVideoPrefetch(activeCues,anchor,source,activeTitle,
+    Boolean(externalVideo && playerOpen && !isLoadingYouTube && !storageError));
 
   function remember(track: VideoTrack) {
     void saveTrack(track).then(listVideos).then(setLibrary).catch(storageFailed);
@@ -295,10 +300,7 @@ export function VideoAnalyzerView({
     },120);
     try {
       const data = await analyzeOnce(key,async () => {
-        const result = await safeFetchJson<ParsedSentence>('/api/video/parse',{
-          method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({sentence:cleaned,videoTitle:title}),
-        },'韩语台词解析失败');
+        const result = await requestAnalysis(cleaned,title);
         if (result.tokens?.length && result.naturalTranslation && !force) onActivityComplete(10);
         return result;
       },force,storageFailed);
@@ -943,6 +945,19 @@ export function VideoAnalyzerView({
                 </button>
               </div>
 
+              {externalVideo && activeCues.length>1 && (
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer font-medium text-slate-800">
+                    <input type="checkbox" role="switch" aria-label="提前解析两句" checked={prefetch.enabled}
+                      onChange={prefetch.toggle}
+                      className="appearance-none w-9 h-5 rounded-full bg-slate-300 checked:bg-blue-600 relative after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform checked:after:translate-x-4 cursor-pointer"/>
+                    提前解析
+                  </label>
+                  <span role="status" className="text-slate-500 text-right">
+                    {prefetch.failed?'已暂停，重开重试':prefetch.busy?'解析中…':'后两句 · 消耗 AI 额度'}
+                  </span>
+                </div>
+              )}
               {player.failed && <p role="status" className="text-xs text-amber-700">播放器连接失败，可点选字幕</p>}
               {storageError && <p role="status" className="text-xs text-amber-700">本机缓存不可用</p>}
               {activeCues.length === 0 ? (

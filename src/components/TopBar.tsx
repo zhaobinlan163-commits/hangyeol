@@ -23,7 +23,7 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <>
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200">
+    <header className="hidden md:block sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 h-12 sm:h-16 flex items-center justify-between gap-2 lg:gap-8">
 
         <button

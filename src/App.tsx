@@ -50,7 +50,6 @@ export default function App() {
     deleteVocabCard,
     completeGrammar,
     setLearningGoals,
-    markGrammarPracticed,
     awardActivityXp,
   } = useLearningStore();
 
@@ -220,11 +219,10 @@ export default function App() {
               setActiveTab('vocab');
               window.scrollTo(0, 0);
             }}
-            masteredGrammarIds={stats.masteredGrammarIds}
+            reviewedGrammarIds={[...new Set([...stats.masteredGrammarIds,...(stats.readGrammarIds ?? [])])]}
             speakKorean={speakKorean}
             isKeyLoading={isKeyLoading}
             isKeyPlaying={isKeyPlaying}
-            onGrammarEvaluated={markGrammarPracticed}
             onSaveNote={(title, body, options) => {
               const id = createNote(title, body, ['语法']);
               setNoteFocusId(id);

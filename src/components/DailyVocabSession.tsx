@@ -1,4 +1,5 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react';
+import {GROUP_SIZE} from '../utils/studyPlan';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -6,9 +7,7 @@ import {
   Check,
   Eye,
   HelpCircle,
-  Layers,
   Loader2,
-  RefreshCw,
   RotateCcw,
   Shuffle,
   Volume2,
@@ -43,7 +42,7 @@ type FlashcardDirection = 'kr_to_zh' | 'zh_to_kr' | 'audio_only';
 type ActiveQuizType = 'choice' | 'tiles' | 'typing' | 'flashcard_self';
 
 interface DailyVocabSessionProps {
-  stage: DailyVocabStage;
+  stage: Exclude<DailyVocabStage,'review'>;
   initialQueue: VocabCard[];
   allCards: VocabCard[];
   speakKorean: (text: string, opts?: { slow?: boolean }) => Promise<void>;
@@ -51,7 +50,8 @@ interface DailyVocabSessionProps {
   isKeyLoading: (text: string, slow?: boolean) => boolean;
   onRecordOutcome: (cardId: string, outcome: EbbinghausOutcome, stage: DailyVocabStage) => void;
   onExit: () => void;
-  onSwitchStage: (nextStage: DailyVocabStage, customQueue?: VocabCard[]) => void;
+  onSwitchStage: (nextStage: 'learn'|'check', customQueue: VocabCard[]) => void;
+  onContinue?:()=>void;
   autoSpeak?: boolean;
   onToggleAutoSpeak?: () => void;
 }
@@ -66,6 +66,7 @@ export function DailyVocabSession({
   onRecordOutcome,
   onExit,
   onSwitchStage,
+  onContinue,
   autoSpeak = false,
   onToggleAutoSpeak,
 }: DailyVocabSessionProps) {
@@ -91,7 +92,6 @@ export function DailyVocabSession({
 
   // 巩固阶段分两轮：先选词，再打字（打字轮可跳过）
   const [checkPhase, setCheckPhase] = useState<'select' | 'type'>('select');
-  const [showTypePrompt, setShowTypePrompt] = useState(false);
 
   // Flashcard / Quick-Draw Card interactive state
   const [isFlipped, setIsFlipped] = useState(false);
@@ -104,12 +104,9 @@ export function DailyVocabSession({
   const [feedback, setFeedback] = useState<{
     status: 'remembered' | 'vague' | 'forgotten';
     title: string;
-    detail: string;
-    requeued?: boolean;
   } | null>(null);
 
   // Session summary tracking
-  const [passedIds, setPassedIds] = useState<string[]>([]);
   const [forgottenIds, setForgottenIds] = useState<string[]>([]);
   const [totalAttempts, setTotalAttempts] = useState(0);
   const [correctAttempts, setCorrectAttempts] = useState(0);
@@ -117,6 +114,7 @@ export function DailyVocabSession({
 
   // Reset cleanly whenever stage or initialQueue changes
   useEffect(() => {
+    window.scrollTo(0,0);
     const ids = initialQueue.map((c) => c.id);
     setLearnState(createLearnConfirmationState(ids));
     setLearnPhase('study');
@@ -127,13 +125,11 @@ export function DailyVocabSession({
     setTypingInput('');
     setTypingError(null);
     setFeedback(null);
-    setPassedIds([]);
     setForgottenIds([]);
     setTotalAttempts(0);
     setCorrectAttempts(0);
     setSessionDone(false);
     setCheckPhase('select');
-    setShowTypePrompt(false);
   }, [stage, initialQueue]);
 
   const activeCardId =
@@ -160,13 +156,6 @@ export function DailyVocabSession({
         return 'tiles';
       }
       return 'choice';
-    }
-    if (stage === 'review') {
-      // Alternate Quick-Draw Flashcard -> Choice -> Syllable Tiles
-      const mod = currentIdx % 3;
-      if (mod === 0) return 'flashcard_self';
-      if (mod === 1) return 'choice';
-      return cleanLen >= 2 && cleanLen <= 6 ? 'tiles' : 'choice';
     }
     // stage === 'check'（巩固）：第一轮只考选词，第二轮才打字
     if (checkPhase === 'type') return 'typing';
@@ -267,15 +256,16 @@ export function DailyVocabSession({
     resetCardInputs();
   };
 
-  const submitOutcome = (outcome: EbbinghausOutcome, _customDetail?: string) => {
+  const submitOutcome = (outcome: EbbinghausOutcome) => {
     if (!activeCard || feedback) return;
 
-    onRecordOutcome(activeCard.id, outcome, stage);
+    // Relearning a previously reviewed word must not earn a new-word confirmation.
+    const phase=stage==='learn' && !isPendingLearn(activeCard) ? 'review' : stage;
+    onRecordOutcome(activeCard.id, outcome, phase);
     setTotalAttempts((t) => t + 1);
 
     if (outcome === 'remembered') {
       setCorrectAttempts((c) => c + 1);
-      setPassedIds((prev) => (prev.includes(activeCard.id) ? prev : [...prev, activeCard.id]));
     } else if (outcome === 'forgotten') {
       setForgottenIds((prev) => (prev.includes(activeCard.id) ? prev : [...prev, activeCard.id]));
     }
@@ -284,51 +274,17 @@ export function DailyVocabSession({
     const updated = recordSessionAnswer(activeCard, outcome, stage, now);
     const nextReview = formatEbbinghausStatus(updated, now).nextReviewText;
 
-    if (stage === 'learn') {
-      const isMastered = outcome === 'remembered';
-      setFeedback({
-        status: outcome,
-        title: isMastered
-          ? `下次复习：${nextReview}`
-          : '没记住 · 稍后重学',
-        detail: '',
-        requeued: !isMastered,
-      });
-      return;
-    }
-
-    if (stage === 'review' || stage === 'flashcard') {
-      const requeueReview = outcome === 'forgotten' && stage === 'review';
-      if (requeueReview) {
-        setQueueIds((prev) => [...prev, activeCard.id]);
-      }
-      setFeedback({
-        status: outcome,
-        title: isPendingLearn(updated) ? '待初学' :
-          outcome === 'remembered'
-            ? `下次复习：${nextReview}`
-            : outcome === 'vague'
-            ? '模糊 · 30 分钟后复习'
-            : '没记住 · 5 分钟后复习',
-        detail: '',
-        requeued: requeueReview,
-      });
-      return;
-    }
-
-    // stage === 'check'
     setFeedback({
-      status: outcome,
-      title: isPendingLearn(updated) ? '待初学' :
-        outcome === 'remembered'
-          ? `下次复习：${nextReview}`
-          : '没记住 · 5 分钟后复习',
-      detail: '',
+      status:outcome,
+      title:outcome==='remembered' ? (stage==='learn'?'答对了':'下次复习：'+nextReview)
+        :outcome==='vague' ? '模糊 · 稍后复习'
+        :stage==='learn' ? '稍后重学' : '本轮后重学',
     });
   };
 
   const handleAdvance = () => {
     if (!activeCard) return;
+    window.scrollTo(0,0);
 
     if (stage === 'learn') {
       const wasMastered = feedback?.status === 'remembered';
@@ -337,7 +293,7 @@ export function DailyVocabSession({
       resetCardInputs();
       setLearnPhase('study');
       if (nextState.pendingIds.length === 0) {
-        setSessionDone(true);
+        onSwitchStage('check',initialQueue.map(c=>cardMap.get(c.id) ?? c));
       }
       return;
     }
@@ -345,55 +301,31 @@ export function DailyVocabSession({
     const nextIdx = currentIdx + 1;
     resetCardInputs();
 
-    // 巩固：选词轮结束后，先问要不要进入打字轮
-    if (stage === 'check' && checkPhase === 'select') {
-      if (nextIdx >= queueIds.length) {
-        setShowTypePrompt(true);
-        return;
-      }
+    if(nextIdx<queueIds.length){
       setCurrentIdx(nextIdx);
       return;
     }
-
-    if (nextIdx >= queueIds.length) {
-      setSessionDone(true);
-    } else {
-      setCurrentIdx(nextIdx);
-    }
+    const missed=forgottenIds.map(id=>cardMap.get(id)).filter((c):c is VocabCard=>Boolean(c));
+    if(missed.length) onSwitchStage('learn',missed.slice(0,GROUP_SIZE));
+    else setSessionDone(true);
   };
 
+  const advanceRef=useRef(handleAdvance);
+  useEffect(()=>{advanceRef.current=handleAdvance;});
+  const autoAdvance=feedback && (feedback.status==='remembered' || stage==='flashcard');
+  useEffect(()=>{
+    if(!autoAdvance) return;
+    const timer=window.setTimeout(()=>advanceRef.current(),feedback?.status==='remembered'?550:850);
+    return ()=>window.clearTimeout(timer);
+  },[feedback,autoAdvance]);
+
   const startTypeRound = () => {
-    setShowTypePrompt(false);
+    setSessionDone(false);
+    setTotalAttempts(0);
+    setCorrectAttempts(0);
     setCheckPhase('type');
     setCurrentIdx(0);
     resetCardInputs();
-  };
-
-  const skipTypeRound = () => {
-    setShowTypePrompt(false);
-    setSessionDone(true);
-  };
-
-  // 手动切换单词（初学阶段顺序由算法控制，不开放手动跳转）
-  const canNavigate = stage !== 'learn' && !sessionDone && queueIds.length > 1;
-  const handlePrevCard = () => {
-    if (!canNavigate || currentIdx <= 0) return;
-    resetCardInputs();
-    setCurrentIdx((i) => Math.max(0, i - 1));
-  };
-  const handleNextCard = () => {
-    if (!canNavigate || currentIdx >= queueIds.length - 1) return;
-    resetCardInputs();
-    setCurrentIdx((i) => Math.min(queueIds.length - 1, i + 1));
-  };
-
-  // Stage 1: user taps "还没记住" directly on flashcard preview
-  const handleLearnMarkNotYet = () => {
-    if (!activeCard || feedback) return;
-    submitOutcome(
-      'forgotten',
-      `已将「${activeCard.korean} · ${activeCard.meaningZh}」自动记录为「没记住」，并放回队列稍后重学与确认。`
-    );
   };
 
   const handleToggleTile = (tile: SyllableTile) => {
@@ -431,35 +363,10 @@ export function DailyVocabSession({
   };
 
   const stageMeta = {
-    learn: {
-      stepTag: '初学',
-      title: '初学 · 认词与确认',
-      subtitle: '',
-    },
-    review: {
-      stepTag: '复习',
-      title: '复习 · 到点回看',
-      subtitle: '',
-    },
-    check: {
-      stepTag: '巩固',
-      title: '巩固 · 不看提示抽测',
-      subtitle: '',
-    },
-    flashcard: {
-      stepTag: '闪卡',
-      title: '闪卡',
-      subtitle: '',
-    },
+    learn:{title:initialQueue.some(c=>c.isForgotten)?'重新学习':'学习 · 认词'},
+    check:{title:checkPhase==='type'?'拼写训练':'学习 · 巩固'},
+    flashcard:{title:'复习 · 闪卡'},
   }[stage];
-
-  const forgottenCardObjects = useMemo(
-    () =>
-      forgottenIds
-        .map((id) => cardMap.get(id))
-        .filter((c): c is VocabCard => Boolean(c)),
-    [forgottenIds, cardMap]
-  );
 
   const activeEbbinghausStatus = activeCard ? formatEbbinghausStatus(activeCard) : null;
   const activeStepIndex = activeCard ? getEffectiveEbbinghausStep(activeCard) : 0;
@@ -508,7 +415,7 @@ export function DailyVocabSession({
 
             <button
               type="button"
-              onClick={handleShuffleDeck}
+              disabled={Boolean(feedback)} onClick={handleShuffleDeck}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
@@ -534,12 +441,8 @@ export function DailyVocabSession({
               </span>
               <span aria-hidden="true">·</span>
               <span>{activeCard.pos}</span>
-              <span className="font-semibold text-slate-900 tabular-nums ml-1">
-                {stage === 'learn'
-                  ? `${learnState.confirmedIds.length}/${totalUniqueWords}`
-                  : `${Math.min(currentIdx + 1, queueIds.length)}/${queueIds.length}`}
-              </span>
-              {(stage === 'review' || stage === 'flashcard') && (
+
+              {stage === 'flashcard' && (
                 <span className="flex items-center gap-1">
                   {EBBINGHAUS_STEPS.map((node) => {
                     const isCurrent = node.step === activeStepIndex;
@@ -749,13 +652,13 @@ export function DailyVocabSession({
               <>
                 <button
                   type="button"
-                  onClick={handleLearnMarkNotYet}
+                  onClick={() => submitOutcome('forgotten')}
                   aria-label="没记住"
                   data-testid="learn-mark-forgotten-btn"
                   className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">没记住</span>
+                  <span className="whitespace-nowrap">没记住</span>
                 </button>
                 <button
                   type="button"
@@ -763,49 +666,49 @@ export function DailyVocabSession({
                     setIsFlipped(false);
                     setLearnPhase('confirm');
                   }}
-                  aria-label="进入确认"
+                  aria-label="测一下"
                   data-testid="learn-start-confirm-btn"
                   className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl transition-colors cursor-pointer"
                 >
                   <Check className="w-4 h-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">进入确认</span>
+                  <span className="whitespace-nowrap">测一下</span>
                   <ArrowRight className="hidden sm:block w-4 h-4" aria-hidden="true" />
                 </button>
               </>
             ) : (
               <div className="w-full space-y-2">
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-3 gap-1 sm:gap-2.5">
                   <button
                     type="button"
                     onClick={() => submitOutcome('forgotten')}
                     data-testid="flashcard-rate-forgotten"
-                    className="py-3 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-sm font-semibold transition-colors cursor-pointer flex flex-col items-center gap-0.5"
+                    className="py-3 px-1 sm:px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-sm font-semibold transition-colors cursor-pointer flex flex-col items-center gap-0.5"
                   >
                     <span className="inline-flex items-center gap-1">
                       <X className="w-4 h-4" aria-hidden="true" />
-                      <span className="hidden sm:inline">没记住</span>
+                      <span className="whitespace-nowrap">没记住</span>
                     </span>
-                    <span className="hidden sm:block text-[11px] font-normal text-rose-700">5 分钟后</span>
+                    <span className="hidden sm:block text-[11px] font-normal text-rose-700">本轮后重学</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => submitOutcome('vague')}
                     data-testid="flashcard-rate-vague"
-                    className="py-3 px-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 text-sm font-semibold transition-colors cursor-pointer flex flex-col items-center gap-0.5"
+                    className="py-3 px-1 sm:px-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 text-sm font-semibold transition-colors cursor-pointer flex flex-col items-center gap-0.5"
                   >
-                    <span className="hidden sm:inline">模糊</span>
-                    <AlertCircle className="w-4 h-4 sm:hidden" aria-hidden="true" />
+                    <span className="whitespace-nowrap">模糊</span>
+
                     <span className="hidden sm:block text-[11px] font-normal text-amber-800">30 分钟后</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => submitOutcome('remembered')}
                     data-testid="flashcard-rate-remembered"
-                    className="py-3 px-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-sm font-semibold transition-colors cursor-pointer flex flex-col items-center gap-0.5"
+                    className="py-3 px-1 sm:px-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-sm font-semibold transition-colors cursor-pointer flex flex-col items-center gap-0.5"
                   >
                     <span className="inline-flex items-center gap-1">
                       <Check className="w-4 h-4" aria-hidden="true" />
-                      <span className="hidden sm:inline">记住</span>
+                      <span className="whitespace-nowrap">记住</span>
                     </span>
                     <span className="hidden sm:block text-[11px] font-normal text-emerald-800">
                       {formatEbbinghausStatus(recordSessionAnswer(activeCard, 'remembered', stage, Date.now())).nextReviewText}
@@ -834,7 +737,6 @@ export function DailyVocabSession({
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           </button>
           <div className="min-w-0 flex-1 space-y-1">
-            <p className="hidden sm:block text-xs font-semibold text-blue-700">{stageMeta.stepTag}</p>
             <h1 className="text-base sm:text-2xl font-bold text-slate-900 truncate">{stageMeta.title}</h1>
 
           </div>
@@ -854,7 +756,7 @@ export function DailyVocabSession({
                 }`}
               >
                 <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">自动发音{autoSpeak ? '开' : '关'}</span>
+                <span className="whitespace-nowrap">自动发音{autoSpeak ? '开' : '关'}</span>
               </button>
             )}
             <button
@@ -868,151 +770,21 @@ export function DailyVocabSession({
           </div>
         </div>
 
-        {/* 选词轮结束后：询问是否进入打字轮 */}
-        {showTypePrompt && (
-          <div className="p-6 border border-slate-200 rounded-xl text-center space-y-3">
-            <p className="text-sm font-semibold text-slate-900">选词轮完成</p>
-            <p className="text-xs text-slate-500">要不要再来一轮打字？打字更难，但记得更牢。</p>
-            <div className="flex items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={startTypeRound}
-                className="px-4 py-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer"
-              >
-                开始打字
-              </button>
-              <button
-                type="button"
-                onClick={skipTypeRound}
-                className="px-4 py-2 text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
-              >
-                跳过
-              </button>
-            </div>
+        {!sessionDone && <div className="flex items-center gap-3 text-xs tabular-nums text-slate-600">
+          <div className="h-1.5 flex-1 rounded-full bg-slate-100 overflow-hidden">
+            <div className="h-full bg-blue-600 transition-all" style={{width:progressPercent+'%'}}/>
           </div>
-        )}
+          {stage==='learn' ? learnState.confirmedIds.length : currentIdx} / {totalUniqueWords}
+        </div>}
 
-        {/* 手动切词：上一个 / 下一个 */}
-        {stage !== 'learn' && !sessionDone && !showTypePrompt && (
-          <div className="flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={handlePrevCard}
-              disabled={!canNavigate || currentIdx <= 0}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer"
-            >
-              <ArrowRight className="w-3.5 h-3.5 rotate-180" aria-hidden="true" />
-              上一个
-            </button>
-            <span className="text-xs text-slate-500 tabular-nums">
-              {Math.min(currentIdx + 1, queueIds.length)} / {queueIds.length}
-            </span>
-            <button
-              type="button"
-              onClick={handleNextCard}
-              disabled={!canNavigate || currentIdx >= queueIds.length - 1}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer"
-            >
-              下一个
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        )}
-
-        {/* Session Completed Scorecard */}
         {sessionDone ? (
-          <div className="py-6 space-y-6" data-testid="session-complete-view">
-            <div className="text-center space-y-2">
-              <p className="text-xs font-semibold text-emerald-700">
-                {stage === 'learn'
-                  ? '初学完成'
-                  : stage === 'review'
-                  ? '复习完成'
-                  : stage === 'check'
-                  ? '巩固完成'
-                  : '闪卡完成'}
-              </p>
-              <h2 className="text-2xl font-bold text-slate-900 tabular-nums">
-                完成 {totalAttempts} 次检验，正确率{' '}
-                {totalAttempts === 0 ? 100 : Math.round((correctAttempts / totalAttempts) * 100)}%
-              </h2>
-              <p className="text-sm text-slate-600 max-w-lg mx-auto">
-                错的词已记为「没记住」，5 分钟后优先复习。
-              </p>
-            </div>
-
-            {forgottenCardObjects.length > 0 && (
-              <div className="p-4 bg-rose-50/70 border border-rose-200 rounded-xl space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-rose-900 flex items-center gap-1.5">
-                    <X className="w-4 h-4 text-rose-700" aria-hidden="true" />
-                    错词 ({forgottenCardObjects.length})
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => onSwitchStage('flashcard', forgottenCardObjects)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-800 bg-white border border-rose-300 hover:bg-rose-100 rounded-lg cursor-pointer"
-                  >
-                    <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-                    立即闪卡重练
-                  </button>
-                </div>
-                <ul className="divide-y divide-rose-200/70">
-                  {forgottenCardObjects.map((card) => (
-                    <li
-                      key={card.id}
-                      className="py-2 flex items-center justify-between gap-3 text-sm"
-                    >
-                      <div className="min-w-0">
-                        <span className="font-kr font-bold text-slate-900">{card.korean}</span>
-                        <span className="text-xs text-slate-500 ml-2">{card.spokenPronunciation}</span>
-                        <span className="text-slate-700 ml-2">{card.meaningZh}</span>
-                      </div>
-                      <span className="text-xs font-medium text-rose-700 whitespace-nowrap shrink-0">
-                        5分钟后艾宾浩斯回炉
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              {stage === 'learn' && (
-                <button
-                  type="button"
-                  onClick={() => onSwitchStage('review')}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl cursor-pointer"
-                >
-                  进入复习
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </button>
-              )}
-              {stage === 'review' && (
-                <button
-                  type="button"
-                  onClick={() => onSwitchStage('check')}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl cursor-pointer"
-                >
-                  进入巩固
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onSwitchStage(stage)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer"
-              >
-                <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                再练一轮
-              </button>
-              <button
-                type="button"
-                onClick={onExit}
-                className="px-4 py-2.5 text-sm font-semibold text-slate-900 border border-slate-300 hover:bg-slate-50 rounded-xl cursor-pointer"
-              >
-                返回每日背词面板
-              </button>
+          <div className="text-center space-y-5 py-5" data-testid="session-complete-view">
+            <h2 className="text-xl font-bold">{stage==='flashcard'?'复习完成':'本组完成'}</h2>
+            <p className="text-slate-600">共 {totalUniqueWords} 词 · 记住 {correctAttempts} 词</p>
+            <div className="flex flex-wrap justify-center gap-3 text-sm">
+              {onContinue && <button type="button" onClick={onContinue} className="rounded-xl bg-blue-700 text-white px-4 py-3">继续学习</button>}
+              {stage==='check' && checkPhase==='select' && <button type="button" onClick={startTypeRound} className="rounded-xl bg-blue-50 text-blue-800 px-4 py-3">加练拼写</button>}
+              <button type="button" onClick={onExit} className="rounded-xl border border-slate-200 px-4 py-3">完成</button>
             </div>
           </div>
         ) : activeCard ? (
@@ -1021,19 +793,18 @@ export function DailyVocabSession({
             {stage === 'learn' && learnPhase === 'study' && renderFlashcardBox(true)}
 
             {/* Flashcard / Quick-Draw Card Mode (Stage 2 quick-draw or Standalone Flashcard) */}
-            {(stage === 'flashcard' || (stage === 'review' && currentQuizType === 'flashcard_self')) &&
+            {stage === 'flashcard' &&
               renderFlashcardBox(false)}
 
             {/* Active Quiz: Multiple Choice */}
             {((stage === 'learn' && learnPhase === 'confirm' && currentQuizType === 'choice') ||
-              (stage === 'review' && currentQuizType === 'choice') ||
               (stage === 'check' && currentQuizType === 'choice')) && (
               <div className="space-y-5" data-testid="quiz-choice-panel">
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-xs font-medium text-blue-700 mb-1.5">
                       {stage === 'learn'
-                        ? '确认学会检验 · 选出正确的中文释义（选错自动记为没记住）'
+                        ? '选出中文释义'
                         : stage === 'check'
                         ? '巩固 · 选出最准确的中文释义'
                         : '艾宾浩斯主动回想 · 选择正确释义'}
@@ -1099,13 +870,12 @@ export function DailyVocabSession({
 
             {/* Active Quiz: Hangul Syllable Tiles */}
             {((stage === 'learn' && learnPhase === 'confirm' && currentQuizType === 'tiles') ||
-              (stage === 'review' && currentQuizType === 'tiles') ||
               (stage === 'check' && currentQuizType === 'tiles')) && (
               <div className="space-y-5" data-testid="quiz-tiles-panel">
                 <div>
                   <p className="text-xs font-medium text-blue-700 mb-1.5">
                     {stage === 'learn'
-                      ? '确认学会检验 · 按顺序拼出对应韩文（拼错自动记为没记住）'
+                      ? '拼出韩语单词'
                       : '音节拼装回想 · 依次点击韩文字块拼出单词'}
                   </p>
                   <h2 className="text-2xl font-bold text-slate-900">{activeCard.meaningZh}</h2>
@@ -1264,16 +1034,19 @@ export function DailyVocabSession({
                   ) : (
                     <X className="w-4 h-4 shrink-0 text-rose-700" aria-hidden="true" />
                   )}
-                  <p className="text-xs sm:text-sm font-semibold break-keep">{feedback.title}</p>
+                  <div className="text-xs sm:text-sm font-semibold [overflow-wrap:anywhere]">
+                    {feedback.status==='forgotten' && <p>{activeCard.korean} · {activeCard.meaningZh}</p>}
+                    <p>{feedback.title}</p>
+                  </div>
                 </div>
-                <button
+                {!autoAdvance && <button
                   type="button"
                   onClick={handleAdvance}
                   data-testid="session-next-btn"
                   className="px-4 py-2.5 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  继续下一词
-                </button>
+                  继续
+                </button>}
               </div>
             )}
           </div>

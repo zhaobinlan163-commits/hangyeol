@@ -1,6 +1,6 @@
 import { WordButton } from './WordButton';
 import { DailyStudyPlan } from './DailyStudyPlan';
-import { dailyDrawRequest, scheduledReviews } from '../utils/studyPlan';
+import { dailyDrawRequest, wordQueues, GROUP_SIZE } from '../utils/studyPlan';
 ﻿import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -36,8 +36,6 @@ import type {
 import { safeFetchJson } from '../utils/api';
 import {
   EBBINGHAUS_STEPS,
-  buildCheckpointExamQueue,
-  buildEbbinghausReviewQueue,
   isPendingLearn,
   computeEbbinghausSummary,
   formatEbbinghausStatus,
@@ -202,7 +200,7 @@ export function VocabGardenView({
 
   // Active 3-Stage / Flashcard Session State
   const [activeSession, setActiveSession] = useState<{
-    stage: DailyVocabStage;
+    stage: Exclude<DailyVocabStage,'review'>;
     queue: VocabCard[];
   } | null>(null);
 
@@ -237,8 +235,11 @@ export function VocabGardenView({
   const nowSecond = Math.floor(Date.now() / 1000);
   const ebbinghausSummary = useMemo(() => computeEbbinghausSummary(cards, nowSecond * 1000), [cards, nowSecond]);
 
+  const [startDrawn,setStartDrawn]=useState(false);
+  const queues=useMemo(()=>wordQueues(cards,dailyPlan,nowSecond*1000),[cards,dailyPlan,nowSecond]);
+  const remaining=queues.relearn.length+queues.check.length+queues.fresh.length;
   const drawDailyTopikDeck = useCallback(
-    async (countToDraw: number, levelToDraw: DailyTargetLevel, forceNewBatch = false) => {
+    async (countToDraw: number, levelToDraw: DailyTargetLevel, forceNewBatch = false, start=false) => {
       setIsDrawingDaily(true);
       setDrawError(null);
       try {
@@ -269,6 +270,7 @@ export function VocabGardenView({
         });
         if (ids.length > 0) {
           setSelectedCardId(ids[0]);
+          if(start) setStartDrawn(true);
         }
       } catch (err) {
         setDrawError(err instanceof Error ? err.message : '抽取今日 TOPIK 单词失败，请重试。');
@@ -281,67 +283,28 @@ export function VocabGardenView({
 
   // 不再自动抽词：新用户词库为空，由用户点「抽取 N 词」开始
 
-  const launchStage = useCallback(
-    (stage: DailyVocabStage, customQueue?: VocabCard[]) => {
-      if (customQueue && customQueue.length > 0) {
-        setActiveSession({ stage, queue: customQueue });
-        return;
-      }
+  const startLearning=()=>{
+    if(queues.relearn.length) setActiveSession({stage:'learn',queue:queues.relearn.slice(0,GROUP_SIZE)});
+    else if(queues.check.length) setActiveSession({stage:'check',queue:queues.check.slice(0,GROUP_SIZE)});
+    else if(queues.fresh.length) setActiveSession({stage:'learn',queue:queues.fresh.slice(0,GROUP_SIZE)});
+    else if(!isDrawingDaily) void drawDailyTopikDeck(draftCount,draftLevel,true,true);
+  };
 
-      if (stage === 'learn') {
-        // 没背完的词不会被推进复习，第二天继续留在初学里，和当天的新词一起累加
-        const queue = cards.filter(isPendingLearn);
-        if (queue.length > 0) {
-          setActiveSession({ stage: 'learn', queue });
-        }
-        return;
-      }
-
-      if (stage === 'review') {
-        const queue = buildEbbinghausReviewQueue(
-          cards,
-          dailyPlan.drawnCardIds,
-          Date.now(),
-          Math.max(10, dailyPlan.dailyCount)
-        );
-        if (queue.length > 0) {
-          setActiveSession({ stage: 'review', queue });
-        }
-        return;
-      }
-
-      if (stage === 'check') {
-        const queue = buildCheckpointExamQueue(
-          cards,
-          dailyPlan.drawnCardIds,
-          Math.max(10, dailyPlan.dailyCount + 5)
-        );
-        if (queue.length > 0) {
-          setActiveSession({ stage: 'check', queue });
-        }
-        return;
-      }
-
-      // stage === 'flashcard'
-      const queue =
-        todayDrawnCards.length > 0
-          ? todayDrawnCards
-          : cards.slice(0, dailyPlan.dailyCount);
-      if (queue.length > 0) {
-        setActiveSession({ stage: 'flashcard', queue });
-      }
-    },
-    [cards, dailyPlan.dailyCount, dailyPlan.drawnCardIds, dailyPlan.stage1ConfirmedIds, todayDrawnCards]
-  );
+  useEffect(()=>{
+    if(!startDrawn) return;
+    setStartDrawn(false);
+    if(queues.fresh.length) setActiveSession({stage:'learn',queue:queues.fresh.slice(0,GROUP_SIZE)});
+  },[startDrawn,queues]);
 
   const handledLaunch = useRef(0);
-  useEffect(() => {
-    if (autoLaunchTrigger > 0 && handledLaunch.current !== autoLaunchTrigger) {
-      handledLaunch.current = autoLaunchTrigger;
+  useEffect(()=>{
+    if(autoLaunchTrigger>0 && handledLaunch.current!==autoLaunchTrigger){
+      handledLaunch.current=autoLaunchTrigger;
       setSubView('garden');
-      launchStage('review');
+      if(queues.flash.length) setActiveSession({stage:'flashcard',queue:queues.flash});
+      else if(queues.relearn.length) setActiveSession({stage:'learn',queue:queues.relearn.slice(0,GROUP_SIZE)});
     }
-  }, [autoLaunchTrigger, launchStage]);
+  },[autoLaunchTrigger,queues]);
 
   const scopedByTopikCards = useMemo(() => {
     if (topikFilter === 'all') return cards;
@@ -422,14 +385,6 @@ export function VocabGardenView({
     setShowAddForm(false);
   };
 
-  const dueQueue = useMemo(() => scheduledReviews(cards, nowSecond * 1000), [cards, nowSecond]);
-
-  const pendingLearnCount = useMemo(
-    () => cards.filter(isPendingLearn).length,
-    [cards]
-  );
-
-
   const configChanged =
     draftCount !== dailyPlan.dailyCount || draftLevel !== dailyPlan.targetLevel;
 
@@ -443,7 +398,9 @@ export function VocabGardenView({
   if (activeSession) {
     return (
       <DailyVocabSession
+        key={activeSession.stage}
         stage={activeSession.stage}
+        onContinue={remaining ? startLearning : undefined}
         initialQueue={activeSession.queue}
         allCards={cards}
         speakKorean={speakKorean}
@@ -451,7 +408,7 @@ export function VocabGardenView({
         isKeyLoading={isKeyLoading}
         onRecordOutcome={onRecordEbbinghausOutcome}
         onExit={() => setActiveSession(null)}
-        onSwitchStage={(nextStage, customQueue) => launchStage(nextStage, customQueue)}
+        onSwitchStage={(stage,queue)=>setActiveSession({stage,queue})}
         autoSpeak={autoSpeak}
         onToggleAutoSpeak={() => {
           const next = !autoSpeak;
@@ -672,46 +629,24 @@ export function VocabGardenView({
               </div>
             </div>
 
-            {/* 四个环节：直接是可点的文字按钮 */}
-            <div className="grid grid-cols-4 gap-2">
-              <button
-                type="button"
-                data-testid="launch-stage-learn"
-                disabled={isDrawingDaily}
-                onClick={() => pendingLearnCount ? launchStage('learn') : void drawDailyTopikDeck(draftCount,draftLevel,true)}
-                className="py-2 rounded-lg disabled:opacity-60 border border-blue-700 bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold transition-colors cursor-pointer"
-              >
-                {pendingLearnCount ? '初学' : isDrawingDaily ? '抽取中' : '抽词'}
-                <span className="block text-xs font-normal text-blue-50 tabular-nums">
-                  {pendingLearnCount || draftCount} 词
+            <div className="grid grid-cols-2 gap-3">
+              <button type="button" data-testid="launch-stage-learn" disabled={isDrawingDaily}
+                onClick={startLearning}
+                className="rounded-xl bg-blue-700 text-white py-4 font-semibold hover:bg-blue-800 disabled:opacity-60">
+                学习
+                <span className="block mt-1 text-xs font-normal text-blue-100">
+                  {isDrawingDaily ? '抽词中…' : queues.relearn.length ? '重学 '+queues.relearn.length+' 词'
+                    : queues.check.length ? '巩固 '+queues.check.length+' 词'
+                    : queues.fresh.length ? '待学 '+queues.fresh.length+' 词' : '抽取 '+draftCount+' 词'}
                 </span>
               </button>
-              <button
-                type="button"
-                data-testid="launch-stage-review" disabled={!cards.length}
-                onClick={() => launchStage('review',dueQueue.length ? dueQueue : undefined)}
-                className="py-2 rounded-lg disabled:opacity-60 border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold transition-colors cursor-pointer"
-              >
+              <button type="button" data-testid="launch-stage-review" disabled={!queues.flash.length || isDrawingDaily}
+                onClick={()=>setActiveSession({stage:'flashcard',queue:queues.flash})}
+                className="rounded-xl bg-blue-50 text-blue-800 border border-blue-100 py-4 font-semibold hover:bg-blue-100 disabled:opacity-60">
                 复习
-                <span className="block text-[10px] font-normal text-slate-500 tabular-nums">
-                  {dueQueue.length}
+                <span className="block mt-1 text-xs font-normal">
+                  {queues.due.length ? '到期 '+queues.due.length+' 词' : queues.flash.length ? '提前闪卡' : '暂无到期'}
                 </span>
-              </button>
-              <button
-                type="button"
-                data-testid="launch-stage-check" disabled={!cards.length}
-                onClick={() => launchStage('check')}
-                className="py-2 rounded-lg disabled:opacity-60 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition-colors cursor-pointer"
-              >
-                巩固
-              </button>
-              <button
-                type="button"
-                data-testid="launch-flashcard-today" disabled={!cards.length}
-                onClick={() => launchStage('flashcard')}
-                className="py-2 rounded-lg disabled:opacity-60 border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
-              >
-                闪卡
               </button>
             </div>
             <details className="hidden lg:block text-sm text-slate-600">

@@ -1,7 +1,8 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
+import {recordSessionAnswer} from './ebbinghaus';
 import { filterGrammar } from '../data/grammarLibrary';
-import { grammarTasks, dailyDrawRequest, scheduledReviews, studyProgress } from './studyPlan';
+import { grammarTasks, dailyDrawRequest, scheduledReviews, studyProgress, wordQueues } from './studyPlan';
 import { createDefaultDailyPlan, planForToday } from '../hooks/useLearningStore';
 import { SEED_VOCAB_CARDS } from '../data/seedData';
 import type { DailyStats } from '../types/learning';
@@ -70,4 +71,23 @@ it('does not count draws, forgotten words, reviews or yesterday’s confirmation
   const today={...plan,drawnCardIds:['a','b'],stage1ForgottenIds:['b'],stage2ReviewedIds:['b'],stage1ConfirmedIds:['a']};
   assert.equal(studyProgress(today).learned,1);
   assert.equal(studyProgress(planForToday(today,'2026-01-02')).learned,0);
+});
+
+it('separates unfinished learning, consolidation, forgotten and due cards across reloads',()=>{
+  const base=SEED_VOCAB_CARDS[0];
+  const fresh={...base,id:'new',stage:0 as const,lastReviewedAt:undefined};
+  const known={...base,id:'old',stage:2 as const,lastReviewedAt:1,nextReviewAt:10,isForgotten:false};
+  const weak=recordSessionAnswer({...known,id:'weak'},'forgotten','flashcard',20);
+  const checking={...known,id:'check'};
+  const today={...plan,stage1ConfirmedIds:['check'],stage3PassedIds:[]};
+  const queues=wordQueues([fresh,known,weak,checking],today,21);
+  assert.deepEqual(queues.fresh,[fresh]);
+  assert.deepEqual(queues.relearn,[weak]);
+  assert.deepEqual(queues.check,[checking]);
+  assert.deepEqual(queues.flash,[known]);
+  const recovered=recordSessionAnswer(weak,'remembered','review',22);
+  assert.equal(wordQueues([recovered],today,23).relearn.length,0);
+  assert.equal(recordSessionAnswer(recovered,'remembered','check',24).nextReviewAt,recovered.nextReviewAt);
+  assert.deepEqual(wordQueues([checking],{...today,stage3PassedIds:['check']},25).due,[checking]);
+  assert.equal(wordQueues([fresh],today,25).flash.length,0);
 });

@@ -357,7 +357,7 @@ export function useLearningStore() {
         stage1ConfirmedIds: prev.stage1ConfirmedIds,
         stage1ForgottenIds: resetStageProgress ? [] : prev.stage1ForgottenIds,
         stage2ReviewedIds: prev.stage2ReviewedIds,
-        stage3PassedIds: resetStageProgress ? [] : prev.stage3PassedIds,
+        stage3PassedIds: prev.stage3PassedIds,
         stage3FailedIds: resetStageProgress ? [] : prev.stage3FailedIds,
       }));
 

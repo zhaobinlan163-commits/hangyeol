@@ -34,3 +34,20 @@ export function studyProgress(plan: DailyVocabPlan) {
 export function dailyDrawRequest(cards: VocabCard[], count: number, level: DailyVocabPlan['targetLevel'], seed: string) {
   return { count, level, sequential: true, excludeWords: cards.map(c => c.korean), seed };
 }
+
+export const GROUP_SIZE = 5;
+
+// Keep initial learning, forgotten cards and interrupted consolidation disjoint.
+export function wordQueues(cards:VocabCard[],plan:DailyVocabPlan,now=Date.now()){
+  const fresh=cards.filter(isPendingLearn);
+  const known=cards.filter(c=>!isPendingLearn(c));
+  const relearn=known.filter(c=>c.isForgotten);
+  const confirmed=new Set(plan.stage1ConfirmedIds);
+  const passed=new Set(plan.stage3PassedIds);
+  const check=known.filter(c=>!c.isForgotten && confirmed.has(c.id) && !passed.has(c.id));
+  const checking=new Set(check.map(c=>c.id));
+  const reviewable=known.filter(c=>!c.isForgotten && !checking.has(c.id));
+  const due=scheduledReviews(reviewable,now);
+  const flash=due.length ? due : buildEbbinghausReviewQueue(reviewable,plan.drawnCardIds,now,plan.dailyCount);
+  return {fresh,relearn,check,due,flash};
+}

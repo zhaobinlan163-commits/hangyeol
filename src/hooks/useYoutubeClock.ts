@@ -41,7 +41,7 @@ function loadApi() {
   return loading;
 }
 
-export function useYoutubeClock(videoId:string | undefined, setTime:(seconds:number)=>void) {
+export function useYoutubeClock(videoId:string | undefined, setTime:(seconds:number)=>void, startAt:number) {
   const container = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
   const pending = useRef<number | null>(null);
@@ -56,7 +56,7 @@ export function useYoutubeClock(videoId:string | undefined, setTime:(seconds:num
     const frame = document.createElement('iframe');
     frame.title = 'YouTube 视频';
     frame.src = 'https://www.youtube.com/embed/' + encodeURIComponent(videoId) +
-      '?rel=0&enablejsapi=1&playsinline=1&origin=' + encodeURIComponent(location.origin);
+      '?rel=0&enablejsapi=1&playsinline=1&origin=' + encodeURIComponent(location.origin) + '&start=' + Math.floor(startAt);
     frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
     frame.allowFullscreen = true;
     frame.className = 'w-full h-full border-0';
@@ -90,7 +90,7 @@ export function useYoutubeClock(videoId:string | undefined, setTime:(seconds:num
       instance?.destroy();
       element.replaceChildren();
     };
-  },[videoId,setTime]);
+  },[videoId,setTime,startAt]);
   function seek(time:number) {
     if (!videoId) return;
     if (player.current) player.current.seekTo(time,true);

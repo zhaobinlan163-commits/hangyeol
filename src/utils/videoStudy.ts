@@ -1,6 +1,7 @@
 import type { ParsedSentence, SubtitleCue } from '../types/learning';
 
 export interface VideoTrack {
+  libraryId?: string;
   selectedId?: string;
   videoId: string;
   title: string;
@@ -27,25 +28,71 @@ export function analysisKey(source: string, sentence: string) {
 const memory = new Map<string,ParsedSentence>();
 const pending = new Map<string,Promise<ParsedSentence>>();
 
-async function storeEntry<T>(key:string, value?:T):Promise<T | undefined> {
+function videoTransaction<T>(mode:IDBTransactionMode, run:(entries:IDBObjectStore)=>IDBRequest<T>):Promise<T> {
   return new Promise((resolve,reject) => {
     const request = indexedDB.open('hangyeol_video_v1',1);
     request.onupgradeneeded = () => request.result.createObjectStore('entries');
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;
-      const tx = db.transaction('entries',value === undefined ? 'readonly':'readwrite');
-      const entries = tx.objectStore('entries');
-      const op = value === undefined ? entries.get(key) : entries.put(value,key);
-      tx.oncomplete = () => resolve(value === undefined ? op.result : value);
-      tx.onabort = () => reject(tx.error);
-      db.close();
+      try {
+        const tx = db.transaction('entries',mode);
+        tx.onabort = () => reject(tx.error);
+        const result = run(tx.objectStore('entries'));
+        tx.oncomplete = () => resolve(result.result);
+      } catch (error) {
+        reject(error);
+      } finally {
+        db.close();
+      }
     };
   });
 }
 
-export const lastTrack = () => storeEntry<VideoTrack | null>('lastTrack');
-export const saveTrack = (track:VideoTrack | null) => storeEntry('lastTrack',track);
+async function storeEntry<T>(key:string, value?:T):Promise<T | undefined> {
+  if (value === undefined) return videoTransaction('readonly', entries => entries.get(key));
+  await videoTransaction('readwrite',entries => entries.put(value,key));
+  return value;
+}
+
+export interface LibraryItem {
+  id: string;
+  title: string;
+  count: number;
+  updated: number;
+}
+
+export function trackId(track:VideoTrack) {
+  return track.videoId || track.libraryId || 'legacy-manual';
+}
+
+export async function listVideos():Promise<LibraryItem[]> {
+  const items = await videoTransaction<LibraryItem[]>('readonly',entries =>
+    entries.getAll(IDBKeyRange.bound('item:', 'item:~')));
+  return items.sort((a,b) => b.updated - a.updated);
+}
+
+export const readTrack = (id:string) => storeEntry<VideoTrack>('track:'+id);
+export const savePosition = (id:string,time:number) => storeEntry('time:'+id,time);
+export const readPosition = (id:string) => storeEntry<number>('time:'+id);
+
+export async function saveTrack(track:VideoTrack | null) {
+  if (!track) return storeEntry('lastTrack',null);
+  const id = trackId(track);
+  const item:LibraryItem = {id,title:track.title,count:track.cues.length,updated:Date.now()};
+  await videoTransaction('readwrite',entries => {
+    entries.put(track,'track:'+id);
+    entries.put(item,'item:'+id);
+    return entries.put(id,'lastTrack');
+  });
+}
+
+export async function lastTrack() {
+  const saved = await storeEntry<string | VideoTrack | null>('lastTrack');
+  if (typeof saved === 'string') return readTrack(saved);
+  if (saved) await saveTrack(saved);
+  return saved;
+}
 
 export async function cachedAnalysis(key:string) {
   return memory.get(key) ?? await storeEntry<ParsedSentence>(key).catch(() => undefined);

@@ -1,4 +1,4 @@
-import { analysisKey, analyzeOnce, cachedAnalysis, cueAt, lastTrack, saveTrack, type VideoTrack } from '../utils/videoStudy';
+import { analysisKey, analyzeOnce, cachedAnalysis, cueAt, lastTrack, saveTrack, listVideos, readTrack, readPosition, savePosition, trackId, type LibraryItem, type VideoTrack } from '../utils/videoStudy';
 import { useYoutubeClock } from '../hooks/useYoutubeClock';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -44,6 +44,9 @@ export function VideoAnalyzerView({
   const [youtubeUrlInput, setYoutubeUrlInput] = useState('');
   const [youtubeUrlError, setYoutubeUrlError] = useState<string | null>(null);
   const [externalVideo, setExternalVideo] = useState<VideoTrack | null>(null);
+  const [library,setLibrary] = useState<LibraryItem[]>([]);
+  const [libraryOpen,setLibraryOpen] = useState(false);
+  const [startAt,setStartAt] = useState(0);
   const trackList = useRef<HTMLUListElement>(null);
   const panel = useRef<HTMLElement>(null);
   const requestId = useRef(0);
@@ -103,26 +106,79 @@ export function VideoAnalyzerView({
   const activeCues = externalVideo ? externalVideo.cues : activeLesson.cues;
   const activeTitle = externalVideo ? externalVideo.title : activeLesson.title;
 
-  const player = useYoutubeClock(externalVideo?.videoId,setCurrentTimeSec);
+  const player = useYoutubeClock(externalVideo?.videoId,setCurrentTimeSec,startAt);
   const source = externalVideo ? externalVideo.videoId || 'manual' : activeLesson.id;
   const matched = cueAt(activeCues,currentTimeSec);
   const highlightedId = externalVideo?.videoId && !player.failed ? matched?.id : activeCueId;
 
+  function remember(track: VideoTrack) {
+    void saveTrack(track).then(listVideos).then(setLibrary).catch(storageFailed);
+  }
+
+  async function restoreVideo(track:VideoTrack, id:number) {
+    const cue = track.cues.find(c=>c.id === track.selectedId) ?? track.cues[0];
+    const [saved,time] = await Promise.all([
+      cue && cachedAnalysis(analysisKey(track.videoId || 'manual',cue.korean)),
+      readPosition(trackId(track)),
+    ]);
+    if (id !== requestId.current) return;
+    const position = time ?? cue?.startSec ?? 0;
+    setStartAt(position);
+    setCurrentTimeSec(position);
+    setExternalVideo(track);
+    setActiveCueId(cue?.id ?? '');
+    setYoutubeUrlInput(track.videoId ? 'https://www.youtube.com/watch?v='+track.videoId : '');
+    setIsPlaying(false);
+    setIsParsing(false);
+    setParseError(null);
+    setParsedResult(saved ?? null);
+    setFollowing(true);
+    setPlayerOpen(true);
+    setLibraryOpen(false);
+    setImportOpen(!cue);
+    setShowTranscriptImporter(!cue);
+    setCaptionNotice(null);
+  }
+
+  async function reopen(key:string) {
+    const id = ++requestId.current;
+    try {
+      const track = await readTrack(key);
+      if (!track || id !== requestId.current) return;
+      await restoreVideo(track,id);
+      if (id === requestId.current) remember(track);
+    } catch { storageFailed(); }
+  }
+
   useEffect(() => {
     const id = ++requestId.current;
     void lastTrack().then(async track => {
-      if (!track || id !== requestId.current) return;
-      const cue = track.cues.find(c=>c.id === track.selectedId) ?? track.cues[0];
-      setExternalVideo(track);
-      setActiveCueId(cue?.id ?? '');
-      if (!track.videoId && cue) setCurrentTimeSec(cue.startSec);
-      setParsedResult(null);
-      if (!cue) { setImportOpen(true); setShowTranscriptImporter(true); return; }
-      const saved = await cachedAnalysis(analysisKey(track.videoId || 'manual',cue.korean));
-      if (id === requestId.current && saved) setParsedResult(saved);
+      setLibrary(await listVideos());
+      if (track && id === requestId.current) await restoreVideo(track,id);
     }).catch(storageFailed);
     return () => { requestId.current++; };
   },[]);
+
+  const activeKey = externalVideo && trackId(externalVideo);
+  const latestTime = useRef(0);
+  useEffect(() => { latestTime.current = currentTimeSec; },[currentTimeSec]);
+  useEffect(() => {
+    if (!activeKey) return;
+    let last = -1;
+    const checkpoint = () => {
+      const time = latestTime.current;
+      if (time === last || time <= 0) return;
+      last = time;
+      void savePosition(activeKey,time).catch(storageFailed);
+    };
+    const timer = window.setInterval(checkpoint,5000);
+    window.addEventListener('pagehide',checkpoint);
+    return () => {
+      checkpoint();
+      clearInterval(timer);
+      window.removeEventListener('pagehide',checkpoint);
+    };
+  },[activeKey]);
 
   useEffect(() => {
     const list = trackList.current;
@@ -204,6 +260,8 @@ export function VideoAnalyzerView({
     requestId.current++;
     track = {...track,cues:[...track.cues].sort((a,b)=>a.startSec-b.startSec)};
     setExternalVideo(track);
+    setStartAt(0);
+    setLibraryOpen(false);
     setPlayerOpen(true);
     setFollowing(true);
     setIsPlaying(false);
@@ -212,7 +270,7 @@ export function VideoAnalyzerView({
     setParsedResult(null);
     setParseError(null);
     setIsParsing(false);
-    void saveTrack(track).catch(storageFailed);
+    remember(track);
     if (track.cues.length) {
       void parseSentenceLive(track.cues[0].korean,false,track.videoId || 'manual',track.title);
     }
@@ -239,7 +297,10 @@ export function VideoAnalyzerView({
     setIsParsing(false);
     setFollowing(true);
     player.seek(cue.startSec);
-    if (externalVideo) void saveTrack({...externalVideo,selectedId:cue.id}).catch(storageFailed);
+    if (externalVideo) {
+      remember({...externalVideo,selectedId:cue.id});
+      void savePosition(trackId(externalVideo),cue.startSec).catch(storageFailed);
+    }
     setActiveCueId(cue.id);
     setCurrentTimeSec(cue.startSec);
     setParseError(null);
@@ -263,10 +324,20 @@ export function VideoAnalyzerView({
       return;
     }
 
-    requestId.current++;
+    const loadId = ++requestId.current;
     setIsParsing(false);
     setIsPlaying(false);
     setIsLoadingYouTube(true);
+    const cached = await readTrack(videoId).catch(() => undefined);
+    if (loadId !== requestId.current) {
+      setIsLoadingYouTube(false);
+      return;
+    }
+    if (cached?.cues.length) {
+      setIsLoadingYouTube(false);
+      await reopen(videoId);
+      return;
+    }
     let title = `YouTube 视频 (${videoId})`;
     let author = 'YouTube 频道';
     let fetchedCues: SubtitleCue[] = [];
@@ -310,6 +381,7 @@ export function VideoAnalyzerView({
       setIsLoadingYouTube(false);
     }
 
+    if (loadId !== requestId.current) return;
     openTrack({
       videoId,
       title,
@@ -331,7 +403,8 @@ export function VideoAnalyzerView({
   };
 
   const applyImportedCues = (cues: SubtitleCue[], noticeText?: string) => {
-    openTrack({videoId:externalVideo?.videoId ?? '',title:externalVideo?.title ?? '导入字幕',
+    openTrack({videoId:externalVideo?.videoId ?? '',libraryId:crypto.randomUUID(),
+      title:externalVideo?.videoId ? externalVideo.title : cues[0].korean.slice(0,48),
       author:externalVideo?.author ?? '外部视频伴学',cues});
     setShowTranscriptImporter(false);
     setTranscriptDraft('');
@@ -447,6 +520,23 @@ export function VideoAnalyzerView({
 
   return (
     <div className="space-y-3">
+      {library.length > 0 && <section className="rounded-xl border border-slate-200 bg-white">
+        <button type="button" aria-expanded={libraryOpen} onClick={()=>setLibraryOpen(v=>!v)}
+          className="flex w-full items-center justify-between p-3 text-sm font-semibold">
+          <span>我的视频 · {library.length} <small className="font-normal text-slate-500">本机</small></span>
+          <span className="text-xs text-blue-700">{libraryOpen?'收起':'展开'}</span>
+        </button>
+        {libraryOpen && <ul aria-label="本机视频" className="max-h-[40dvh] overflow-y-auto divide-y divide-slate-100">
+          {library.map(item=><li key={item.id}>
+            <button type="button" disabled={isLoadingYouTube} aria-current={item.id===activeKey}
+              onClick={()=>void reopen(item.id)}
+              className="w-full p-3 text-left text-sm aria-[current=true]:bg-blue-50">
+              <span className="block break-words">{item.title}</span>
+              <span className="text-xs text-slate-500">{item.count} 条字幕 · {new Date(item.updated).toLocaleDateString()}</span>
+            </button>
+          </li>)}
+        </ul>}
+      </section>}
       {importOpen && (
         <>
 

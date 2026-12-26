@@ -1,3 +1,5 @@
+import {videoTransaction,memory,pending} from './videoDb';
+import {analysisUnavailable,markVideo,scheduleVideo,syncVideo} from './videoSync';
 import type { ParsedSentence, SubtitleCue } from '../types/learning';
 
 export interface VideoTrack {
@@ -25,33 +27,14 @@ export function analysisKey(source: string, sentence: string) {
   return JSON.stringify([source, sentence.normalize('NFC').trim().replace(/\s+/g,' ')]);
 }
 
-const memory = new Map<string,ParsedSentence>();
-const pending = new Map<string,Promise<ParsedSentence>>();
-
-function videoTransaction<T>(mode:IDBTransactionMode, run:(entries:IDBObjectStore)=>IDBRequest<T>):Promise<T> {
-  return new Promise((resolve,reject) => {
-    const request = indexedDB.open('hangyeol_video_v1',1);
-    request.onupgradeneeded = () => request.result.createObjectStore('entries');
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      const db = request.result;
-      try {
-        const tx = db.transaction('entries',mode);
-        tx.onabort = () => reject(tx.error);
-        const result = run(tx.objectStore('entries'));
-        tx.oncomplete = () => resolve(result.result);
-      } catch (error) {
-        reject(error);
-      } finally {
-        db.close();
-      }
-    };
-  });
-}
-
 async function storeEntry<T>(key:string, value?:T):Promise<T | undefined> {
   if (value === undefined) return videoTransaction('readonly', entries => entries.get(key));
-  await videoTransaction('readwrite',entries => entries.put(value,key));
+  await videoTransaction('readwrite',entries => {
+    if(key.startsWith('time:') || key.startsWith('["')) markVideo(entries,key);
+    return entries.put(value,key);
+  });
+  if(key.startsWith('time:')) scheduleVideo('position');
+  if(key.startsWith('["')) scheduleVideo('analyses');
   return value;
 }
 
@@ -76,15 +59,24 @@ export const readTrack = (id:string) => storeEntry<VideoTrack>('track:'+id);
 export const savePosition = (id:string,time:number) => storeEntry('time:'+id,time);
 export const readPosition = (id:string) => storeEntry<number>('time:'+id);
 
-export async function saveTrack(track:VideoTrack | null) {
+export async function saveTrack(track:VideoTrack | null, reopen=false) {
   if (!track) return storeEntry('lastTrack',null);
   const id = trackId(track);
+  if(reopen){await storeEntry("lastTrack",id);return;}
   const item:LibraryItem = {id,title:track.title,count:track.cues.length,updated:Date.now()};
   await videoTransaction('readwrite',entries => {
+    markVideo(entries,'track:'+id,item.updated);
     entries.put(track,'track:'+id);
     entries.put(item,'item:'+id);
     return entries.put(id,'lastTrack');
   });
+  scheduleVideo('tracks');
+}
+
+// Only update the selection against the latest stored captions.
+export async function selectStoredCue(track:VideoTrack,selectedId:string) {
+  const latest=await readTrack(trackId(track));
+  if(latest && latest.cues.some(c=>c.id===selectedId)) await saveTrack({...latest,selectedId});
 }
 
 export async function lastTrack() {
@@ -106,6 +98,10 @@ export function analyzeOnce(key:string, generate:()=>Promise<ParsedSentence>, fo
     if (!force) {
       const saved = await cachedAnalysis(key);
       if (saved) return saved;
+      await syncVideo('analyses');
+      const remote = await cachedAnalysis(key);
+      if (remote) return remote;
+      if (analysisUnavailable()) throw Error('暂时无法核对云端解析，请稍后重试');
     }
     const data = await generate();
     if (!data.tokens?.length || !data.naturalTranslation) throw Error('拆解不完整，请重试');

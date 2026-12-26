@@ -1,3 +1,4 @@
+import { videoCloud } from './src/services/videoCloud';
 import { enrichWord, matchesWord } from './src/services/wordbook';
 import type { OfficialTopikWord as OfficialTopikEntry } from './src/types/learning';
 import { maxProgressBytes } from './src/utils/progressSync';
@@ -227,6 +228,7 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
 const progress = progressStore(path.resolve(__dirname, 'data/progress'));
 
 
+videoCloud(app,progress);
 app.all(['/api/progress', '/api/progress/:code'], async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const code = req.get('x-progress-code') || req.params.code || '';

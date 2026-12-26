@@ -1,4 +1,5 @@
-import { analysisKey, analyzeOnce, cachedAnalysis, cueAt, lastTrack, saveTrack, listVideos, readTrack, readPosition, savePosition, trackId, type LibraryItem, type VideoTrack } from '../utils/videoStudy';
+import {syncVideos, syncVideo, videoStatus} from '../utils/videoSync';
+import { selectStoredCue, analysisKey, analyzeOnce, cachedAnalysis, cueAt, lastTrack, saveTrack, listVideos, readTrack, readPosition, savePosition, trackId, type LibraryItem, type VideoTrack } from '../utils/videoStudy';
 import { useYoutubeClock } from '../hooks/useYoutubeClock';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -45,6 +46,7 @@ export function VideoAnalyzerView({
   const [youtubeUrlError, setYoutubeUrlError] = useState<string | null>(null);
   const [externalVideo, setExternalVideo] = useState<VideoTrack | null>(null);
   const [library,setLibrary] = useState<LibraryItem[]>([]);
+  const [cloud,setCloud]=useState(videoStatus);
   const [libraryOpen,setLibraryOpen] = useState(false);
   const [startAt,setStartAt] = useState(0);
   const trackList = useRef<HTMLUListElement>(null);
@@ -146,17 +148,25 @@ export function VideoAnalyzerView({
       const track = await readTrack(key);
       if (!track || id !== requestId.current) return;
       await restoreVideo(track,id);
-      if (id === requestId.current) remember(track);
+      if (id === requestId.current) await saveTrack(track,true);
     } catch { storageFailed(); }
   }
 
   useEffect(() => {
     const id = ++requestId.current;
-    void lastTrack().then(async track => {
+    const status=()=>setCloud(videoStatus());
+    const refresh=()=>{void listVideos().then(setLibrary).catch(storageFailed);};
+    window.addEventListener('video-status',status);
+    window.addEventListener('video-library',refresh);
+    void syncVideos().then(lastTrack).then(async track => {
       setLibrary(await listVideos());
       if (track && id === requestId.current) await restoreVideo(track,id);
     }).catch(storageFailed);
-    return () => { requestId.current++; };
+    return () => {
+      window.removeEventListener('video-status',status);
+      window.removeEventListener('video-library',refresh);
+      requestId.current++;
+    };
   },[]);
 
   const activeKey = externalVideo && trackId(externalVideo);
@@ -164,7 +174,7 @@ export function VideoAnalyzerView({
   useEffect(() => { latestTime.current = currentTimeSec; },[currentTimeSec]);
   useEffect(() => {
     if (!activeKey) return;
-    let last = -1;
+    let last = latestTime.current;
     const checkpoint = () => {
       const time = latestTime.current;
       if (time === last || time <= 0) return;
@@ -172,10 +182,18 @@ export function VideoAnalyzerView({
       void savePosition(activeKey,time).catch(storageFailed);
     };
     const timer = window.setInterval(checkpoint,5000);
+    const flush=()=>{
+      if(document.hidden){
+        checkpoint();
+        void syncVideo('position');
+      }
+    };
+    document.addEventListener('visibilitychange',flush);
     window.addEventListener('pagehide',checkpoint);
     return () => {
       checkpoint();
       clearInterval(timer);
+      document.removeEventListener('visibilitychange',flush);
       window.removeEventListener('pagehide',checkpoint);
     };
   },[activeKey]);
@@ -184,7 +202,10 @@ export function VideoAnalyzerView({
     const list = trackList.current;
     if (!following || !list || !highlightedId || !playerOpen) return;
     const row = list.querySelector<HTMLElement>('[aria-current="time"]');
-    if (row) list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+    if (row) list.scrollTo({
+      top:row.offsetTop - Math.max(0,(list.clientHeight-row.offsetHeight)*0.32),
+      behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
+    });
   },[highlightedId,following,playerOpen,activeCues]);
 
   const duration = externalVideo?.cues.at(-1)?.endSec ?? activeLesson.durationSec;
@@ -298,7 +319,7 @@ export function VideoAnalyzerView({
     setFollowing(true);
     player.seek(cue.startSec);
     if (externalVideo) {
-      remember({...externalVideo,selectedId:cue.id});
+      void selectStoredCue(externalVideo,cue.id).catch(storageFailed);
       void savePosition(trackId(externalVideo),cue.startSec).catch(storageFailed);
     }
     setActiveCueId(cue.id);
@@ -328,6 +349,7 @@ export function VideoAnalyzerView({
     setIsParsing(false);
     setIsPlaying(false);
     setIsLoadingYouTube(true);
+    await syncVideo('tracks');
     const cached = await readTrack(videoId).catch(() => undefined);
     if (loadId !== requestId.current) {
       setIsLoadingYouTube(false);
@@ -520,10 +542,12 @@ export function VideoAnalyzerView({
 
   return (
     <div className="space-y-3">
+      {library.length === 0 && cloud !== '本机' && cloud !== '已同步' &&
+        <button type="button" className="p-3 text-sm text-blue-700" onClick={()=>void syncVideos()}>视频库 · {cloud}</button>}
       {library.length > 0 && <section className="rounded-xl border border-slate-200 bg-white">
-        <button type="button" aria-expanded={libraryOpen} onClick={()=>setLibraryOpen(v=>!v)}
+        <button type="button" aria-expanded={libraryOpen} onClick={()=>{if(!libraryOpen) void syncVideos();setLibraryOpen(v=>!v);}}
           className="flex w-full items-center justify-between p-3 text-sm font-semibold">
-          <span>我的视频 · {library.length} <small className="font-normal text-slate-500">本机</small></span>
+          <span>我的视频 · {library.length} <small className="font-normal text-slate-500">{cloud}</small></span>
           <span className="text-xs text-blue-700">{libraryOpen?'收起':'展开'}</span>
         </button>
         {libraryOpen && <ul aria-label="本机视频" className="max-h-[40dvh] overflow-y-auto divide-y divide-slate-100">

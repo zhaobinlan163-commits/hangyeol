@@ -1,5 +1,6 @@
+import {watchVideos} from './utils/videoSync';
 import { hasUnsavedProgress } from './utils/progressSync';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { useEffect, lazy, Suspense, useMemo, useState } from 'react';
 import { AlertCircle, Info, KeyRound, X } from 'lucide-react';
 import type { ActiveTab } from './types/learning';
 import { hasUserApiKey } from './utils/api';
@@ -76,6 +77,7 @@ export default function App() {
     practiceVersion, vocabCards, notes, chatMessages, dailyPlan, stats.xp, stats.todayReviewed,
     stats.masteredGrammarIds, stats.readGrammarIds, stats.dailyXpGoal, stats.dailyMinutesGoal, stats.lastStudyDate, Math.floor(todayCheckinSeconds / 60),
   ]);
+  useEffect(watchVideos,[]);
   const syncWarning = useAutoSync(syncVersion, mergeCheckins);
 
   const handleStartDailyReview = () => {

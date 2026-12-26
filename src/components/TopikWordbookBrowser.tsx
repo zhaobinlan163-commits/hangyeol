@@ -1,5 +1,5 @@
 import { WordButton } from './WordButton';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -10,6 +10,7 @@ import {
   Loader2,
   Plus,
   Search,
+  X,
 } from 'lucide-react';
 import { isPendingLearn } from '../utils/ebbinghaus';
 import type { OfficialTopikWord, TopikBookStats, VocabCard } from '../types/learning';
@@ -64,6 +65,13 @@ export function TopikWordbookBrowser({
   const [officialOnly, setOfficialOnly] = useState(false);
   const [pos, setPos] = useState('');
   const [phrases, setPhrases] = useState(false);
+  const [searchOpen,setSearchOpen]=useState(false);
+  const searchField=useRef<HTMLInputElement>(null);
+  const toggleSearch=()=>{
+    if(searchOpen) setSearchInput('');
+    else window.requestAnimationFrame(()=>searchField.current?.focus());
+    setSearchOpen(!searchOpen);
+  };
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -165,10 +173,10 @@ export function TopikWordbookBrowser({
   return (
     <section aria-label="TOPIK 分级词库" className="space-y-6">
       {/* Header Summary Card */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-6 border-b border-slate-100">
+      <div className="bg-white border border-slate-200 rounded-2xl p-3.5 md:p-8 space-y-3 md:space-y-6">
+        <div className="flex items-end md:flex-col md:items-start lg:flex-row lg:items-end justify-between gap-1 md:gap-5 pb-3 md:pb-6 max-md:relative max-md:pt-6 border-b border-slate-100">
           <div className="space-y-2 max-w-2xl">
-            <p className="text-xs font-medium text-blue-700 flex items-center gap-1.5">
+            <p className="max-md:absolute max-md:top-0 max-md:left-0 text-xs font-medium text-blue-700 flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>
                 TOPIK 1–6级 · 共{' '}
@@ -178,31 +186,37 @@ export function TopikWordbookBrowser({
                 词
               </span>
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-base md:text-3xl max-md:leading-10 font-bold text-slate-900 tracking-tight">
               分级词库
             </h1>
 
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <WordButton title={'词汇讲义-第'+page+'页'} label="导出本页" disabled={isLoading || !items.length} entries={w=>w.vocabularyEntries(items)} />
+          <div className="flex items-center gap-1 md:gap-3 shrink-0 md:flex-wrap max-md:[&_button]:min-h-10 max-md:[&_button]:min-w-10">
+            <button type="button" aria-label={searchOpen?'关闭搜索':'搜索'} aria-expanded={searchOpen}
+              aria-controls="official-topik-search" onClick={toggleSearch}
+              className="md:hidden grid place-items-center rounded-lg bg-slate-100 text-slate-700">
+              {searchOpen?<X size={17}/>:<Search size={17}/>}
+            </button>
+            <WordButton title={'词汇讲义-第'+page+'页'} label={<>导出<span className="hidden md:inline">本页</span></>} disabled={isLoading || !items.length} entries={w=>w.vocabularyEntries(items)} />
             <button
               type="button"
               disabled={unimportedOnPage.length === 0 || isLoading}
               onClick={handleBatchImportPage}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+              aria-label={unimportedOnPage.length ? '导入本页生词' : '本页已全部导入'}
+              className="inline-flex items-center justify-center gap-1.5 px-2 md:px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
-              {unimportedOnPage.length > 0
+              <span className="hidden md:inline">{unimportedOnPage.length > 0
                 ? `一键导入本页 ${unimportedOnPage.length} 个新词`
-                : '本页词汇已全部在花园中'}
+                : '本页词汇已全部在花园中'}</span>
             </button>
             <button
               type="button"
               onClick={onSwitchToGarden}
-              className="px-4 py-2.5 text-sm font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2 md:px-4 py-2 text-xs md:text-sm font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              返回我的复习花园
+              返回<span className="hidden md:inline">我的复习花园</span>
             </button>
           </div>
         </div>
@@ -244,26 +258,28 @@ export function TopikWordbookBrowser({
 
           {/* Search & Official-Only Controls */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-1">
-            <div className="relative flex-1 max-w-xl">
+            <div className={`relative flex-1 max-w-xl max-md:overflow-hidden ${searchOpen?'':'hidden md:block'}`}>
               <Search
-                className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-slate-400 absolute z-10 left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <label htmlFor="official-topik-search" className="sr-only">
                 搜索 TOPIK 官方词书（支持韩语、中文、汉字词或英文）
               </label>
               <input
+                ref={searchField}
+                onKeyDown={e=>{if(e.key==='Escape' && searchOpen) toggleSearch();}}
                 id="official-topik-search"
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="韩语、释义、读音、搭配"
-                className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-blue-600"
+                className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 max-md:w-[125%] max-md:origin-left max-md:scale-[0.8] max-md:pl-12 max-md:text-[16px] border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-blue-600"
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
-              <select aria-label="词性" value={pos} className="rounded-lg border border-slate-200 p-2" onChange={e => {
+            <div className="flex flex-wrap items-center gap-2 md:gap-4 text-xs text-slate-600">
+              <select aria-label="词性" value={pos} className="rounded-lg border border-slate-200 p-2 max-md:text-[12px]! max-md:min-h-10" onChange={e => {
                 setPos(e.target.value);
                 setPage(1);
               }}>
@@ -285,17 +301,17 @@ export function TopikWordbookBrowser({
                   className="w-4 h-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600 cursor-pointer"
                 />
                 <span>
-                  仅大纲标记 (
+                  <span className="md:hidden">仅大纲</span><span className="hidden md:inline">仅大纲标记 (
                   <span className="tabular-nums font-medium">
                     {stats ? stats.officialCount.toLocaleString() : '2,143'}
                   </span>
-                  )
+                  )</span>
                 </span>
               </label>
-              <span className="text-slate-400" aria-hidden="true">
+              <span className="hidden md:inline text-slate-400" aria-hidden="true">
                 ·
               </span>
-              <span className="tabular-nums text-slate-700 font-medium">
+              <span className="tabular-nums text-slate-700 font-medium max-md:w-full">
                 当前匹配 {totalMatches.toLocaleString()} 词
               </span>
             </div>
@@ -375,7 +391,7 @@ export function TopikWordbookBrowser({
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-baseline gap-2 flex-wrap">
-                        <h2 className="font-kr text-xl font-bold text-slate-900">
+                        <h2 className="font-kr text-lg md:text-xl font-bold text-slate-900">
                           {word.korean}
                         </h2>
                         <span className="font-mono-tabular text-xs text-blue-700">
@@ -407,7 +423,7 @@ export function TopikWordbookBrowser({
                     />
                   </div>
 
-                  <p className="text-base font-semibold text-slate-900">
+                  <p className="text-sm md:text-base font-semibold text-slate-900">
                     {word.meaningZh}
                     {word.english ? (
                       <span className="text-xs font-normal text-slate-500 ml-2">

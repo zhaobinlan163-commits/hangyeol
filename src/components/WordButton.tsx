@@ -4,7 +4,7 @@ type Writer = typeof import('../utils/wordExport');
 
 export function WordButton({title, label, disabled, entries}: {
   title: string;
-  label: string;
+  label: React.ReactNode;
   disabled?: boolean;
   entries: (writer: Writer) => Parameters<Writer['makeWord']>[1];
 }) {

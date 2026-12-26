@@ -1,4 +1,4 @@
-export type ActiveTab = 'vocab' | 'live' | 'pronunciation' | 'grammar' | 'video' | 'notes';
+export type ActiveTab = 'vocab' | 'profile' | 'grammar' | 'video' | 'notes';
 
 export interface StudyNote {
   id: string;

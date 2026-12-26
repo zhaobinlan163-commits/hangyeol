@@ -1,4 +1,4 @@
-import { Settings } from 'lucide-react';
+import { Settings, BookOpen, Languages, PlaySquare, UserRound, type LucideIcon } from 'lucide-react';
 import type { ActiveTab } from '../types/learning';
 
 interface TopBarProps {
@@ -9,12 +9,11 @@ interface TopBarProps {
   dueCount: number;
 }
 
-const NAV_ITEMS: Array<{ id: ActiveTab; label: string; short: string }> = [
-  { id: 'vocab', label: '每日背词', short: '词' },
-  { id: 'live', label: 'AI 陪练', short: 'AI' },
-  { id: 'grammar', label: '语法造句', short: '语法' },
-  { id: 'video', label: '视频解析', short: '视频' },
-  { id: 'notes', label: '笔记本', short: '笔记' },
+const NAV_ITEMS: Array<{ id: ActiveTab; label: string; short: string; icon:LucideIcon }> = [
+  { id: 'vocab', label: '每日背词', short: '背词', icon:BookOpen },
+  { id: 'grammar', label: '语法复习', short: '语法', icon:Languages },
+  { id: 'video', label: '视频精学', short: '视频', icon:PlaySquare },
+  { id: 'profile', label: '我的', short: '我的', icon:UserRound },
 ];
 
 export function TopBar({
@@ -25,14 +24,15 @@ export function TopBar({
   dueCount,
 }: TopBarProps) {
   return (
+    <>
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 h-12 sm:h-16 flex items-center justify-between gap-2 sm:gap-8">
-        {/* Logo：手机上不带文字，只留图标 */}
+
         <button
           type="button"
           onClick={() => onSelectTab('vocab')}
           aria-label="한결 HanGyeol"
-          className="max-[356px]:hidden flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer rounded"
+          className="flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer rounded"
         >
           <img
             src="/icon-192.png"
@@ -46,32 +46,10 @@ export function TopBar({
           </span>
         </button>
 
-        {/* 手机上：五个短标签直接排在 logo 右边 */}
-        <nav aria-label="主导航" className="flex md:hidden items-center gap-0.5 flex-1 justify-end">
-          {NAV_ITEMS.map((item) => {
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={isActive ? 'page' : undefined}
-                onClick={() => onSelectTab(item.id)}
-                className={`min-h-10 min-w-9 px-1.5 py-1 text-xs rounded-md whitespace-nowrap transition-colors cursor-pointer ${
-                  isActive
-                    ? 'bg-blue-50 text-blue-700 font-semibold'
-                    : 'text-slate-600'
-                }`}
-              >
-                {item.short}
-              </button>
-            );
-          })}
-        </nav>
-
         {/* 桌面端：完整导航 */}
         <nav aria-label="主导航" className="hidden md:flex items-center gap-7 text-sm font-medium">
           {NAV_ITEMS.map((item) => {
-            const isActive = activeTab === item.id;
+            const isActive = (activeTab === 'notes' ? 'profile' : activeTab) === item.id;
             return (
               <button
                 key={item.id}
@@ -97,19 +75,41 @@ export function TopBar({
             onClick={onOpenSettings}
             aria-label="打开设置"
             title="设置 API Key 与学习进度"
-            className="p-1.5 sm:p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
+            className="p-3 sm:p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
           >
             <Settings className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={onStartDailyReview}
-            className="hidden sm:inline-flex px-3 py-1.5 text-xs sm:text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+            className="inline-flex px-3 py-1.5 text-xs sm:text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
           >
             {dueCount > 0 ? `复习 (${dueCount})` : '今日复习'}
           </button>
         </div>
       </div>
     </header>
+        <nav aria-label="主导航" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 md:hidden border-t border-slate-200 bg-white px-2 pt-1 pb-[max(4px,env(safe-area-inset-bottom))]">
+          {NAV_ITEMS.map((item) => {
+            const isActive = (activeTab === 'notes' ? 'profile' : activeTab) === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onSelectTab(item.id)}
+                className={`flex flex-col items-center justify-center gap-1 min-h-13 px-1.5 py-1 text-xs rounded-md whitespace-nowrap transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-blue-50 text-blue-700 font-semibold'
+                    : 'text-slate-600'
+                }`}
+              >
+                <item.icon size={19} aria-hidden="true" />{item.short}
+              </button>
+            );
+          })}
+        </nav>
+
+    </>
   );
 }

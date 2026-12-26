@@ -17,17 +17,29 @@ interface Props {
   onGoals: (grammar: number, minutes: number, xp: number) => void;
 }
 
+export function GoalControls({plan,stats,onGoals}:Pick<Props,'plan'|'stats'|'onGoals'>) {
+  const tasks=grammarTasks(plan,stats);
+  const goals = [
+    { name: '语法', value: tasks.goal, options: [1,2,3,4,5], set: (n: number) => onGoals(n, stats.dailyMinutesGoal, stats.dailyXpGoal) },
+    { name: '分钟', value: stats.dailyMinutesGoal, options: [5,10,15,20,30,45,60,90], set: (n: number) => onGoals(tasks.goal, n, stats.dailyXpGoal) },
+    { name: 'XP', value: stats.dailyXpGoal, options: [50,100,150,200,300,500], set: (n: number) => onGoals(tasks.goal, stats.dailyMinutesGoal, n) },
+  ];
+  return <div className="grid grid-cols-3 gap-2 py-2">
+        {goals.map(goal => <label key={goal.name} className="grid gap-1">{goal.name}
+          <select aria-label={goal.name + '目标'} value={goal.value} onChange={e => goal.set(Number(e.target.value))}
+            className="rounded-lg border border-slate-200 bg-white p-2 text-sm">
+            {[...new Set([...goal.options,goal.value])].sort((a,b) => a-b).map(n => <option key={n}>{n}</option>)}
+          </select>
+        </label>)}
+      </div>;
+}
+
 export function DailyStudyPlan({ plan, stats, seconds, due, pending, drawing, onLearn, onReview, onGrammar, onGoals }: Props) {
   const [settings, setSettings] = useState(false);
   const tasks = useMemo(() => grammarTasks(plan, stats),
     [plan, stats.masteredGrammarIds, stats.readGrammarIds]);
   const progress = studyProgress(plan, stats, due, seconds);
   const minutes = Math.floor(seconds / 60);
-  const goals = [
-    { name: '语法', value: tasks.goal, options: [1,2,3,4,5], set: (n: number) => onGoals(n, stats.dailyMinutesGoal, stats.dailyXpGoal) },
-    { name: '分钟', value: stats.dailyMinutesGoal, options: [5,10,15,20,30,45,60,90], set: (n: number) => onGoals(tasks.goal, n, stats.dailyXpGoal) },
-    { name: 'XP', value: stats.dailyXpGoal, options: [50,100,150,200,300,500], set: (n: number) => onGoals(tasks.goal, stats.dailyMinutesGoal, n) },
-  ];
   return (
     <section aria-label="今日计划" data-testid="study-plan" className="space-y-2 text-xs text-slate-700">
       <div className="flex items-center justify-between gap-3">
@@ -45,14 +57,7 @@ export function DailyStudyPlan({ plan, stats, seconds, due, pending, drawing, on
         {Array.from({ length: progress.total }, (_, i) =>
           <div key={i} className={'h-1 flex-1 rounded-full ' + (i < progress.completed ? 'bg-blue-600' : 'bg-slate-100')} />)}
       </div>
-      {settings && <div className="grid grid-cols-3 gap-2 py-2">
-        {goals.map(goal => <label key={goal.name} className="grid gap-1">{goal.name}
-          <select aria-label={goal.name + '目标'} value={goal.value} onChange={e => goal.set(Number(e.target.value))}
-            className="rounded-lg border border-slate-200 bg-white p-2 text-sm">
-            {[...new Set([...goal.options,goal.value])].sort((a,b) => a-b).map(n => <option key={n}>{n}</option>)}
-          </select>
-        </label>)}
-      </div>}
+      {settings && <GoalControls plan={plan} stats={stats} onGoals={onGoals} />}
       <div className="grid grid-cols-3 gap-2 py-1 tabular-nums">
         <button type="button" data-testid="plan-review" onClick={onReview} disabled={!due}
           className="rounded-lg bg-amber-50 p-2 text-amber-900 disabled:text-slate-500">

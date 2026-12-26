@@ -1,7 +1,7 @@
 import {watchVideos} from './utils/videoSync';
 import { hasUnsavedProgress } from './utils/progressSync';
 import { useEffect, lazy, Suspense, useMemo, useState } from 'react';
-import { AlertCircle, Info, KeyRound, X } from 'lucide-react';
+import { AlertCircle, Info, KeyRound, X, ChartColumn, NotebookPen, Cloud, ChevronRight, ArrowLeft } from 'lucide-react';
 import type { ActiveTab } from './types/learning';
 import { hasUserApiKey } from './utils/api';
 import { useKoreanAudio } from './hooks/useKoreanAudio';
@@ -13,7 +13,7 @@ import { TopBar } from './components/TopBar';
 import { AiSettingsDialog } from './components/AiSettingsDialog';
 import { DailyOverviewBar } from './components/DailyOverviewBar';
 import { VocabGardenView } from './components/VocabGardenView';
-import { LiveTutorCallView } from './components/LiveTutorCallView';
+import { GoalControls } from './components/DailyStudyPlan';
 import { GrammarWorkshopView } from './components/GrammarWorkshopView';
 import { VideoAnalyzerView } from './components/VideoAnalyzerView';
 import { NotesView } from './components/NotesView';
@@ -54,8 +54,6 @@ export default function App() {
     setLearningGoals,
     markGrammarPracticed,
     awardActivityXp,
-    appendChatMessage,
-    clearChatMessages,
   } = useLearningStore();
 
   const {
@@ -80,13 +78,15 @@ export default function App() {
   useEffect(watchVideos,[]);
   const syncWarning = useAutoSync(syncVersion, mergeCheckins);
 
+  useEffect(()=>{window.scrollTo(0,0);},[activeTab]);
+
   const handleStartDailyReview = () => {
     setActiveTab('vocab');
     setReviewLaunchTrigger((n) => n + 1);
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F8FA] text-slate-900">
+    <div className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0 flex flex-col bg-[#F7F8FA] text-slate-900">
       <TopBar
         activeTab={activeTab}
         onSelectTab={tab => {
@@ -105,7 +105,7 @@ export default function App() {
         </button>
       )}
 
-      {!aiConfigured && (
+      {!aiConfigured && (activeTab === "grammar" || activeTab === "video") && (
         <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3">
           <div className="px-3.5 py-2.5 bg-amber-50 border border-amber-200 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
             <span className="flex items-center gap-2 min-w-0">
@@ -129,12 +129,12 @@ export default function App() {
         <StudyDashboard cards={vocabCards} known={gardenSummary.bloomedCount} stats={stats}
           days={checkins} close={() => setDashboardOpen(false)} />
       </Suspense>}
-      <DailyOverviewBar
+      {activeTab === 'vocab' && <DailyOverviewBar
         onStats={() => setDashboardOpen(true)}
         stats={stats}
         learned={new Set(dailyPlan.stage1ConfirmedIds).size}
         wordGoal={dailyPlan.dailyCount}
-      />
+      />}
 
       {audioNotice && !audioError && (
         <div
@@ -221,20 +221,6 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'live' && (
-          <LiveTutorCallView
-            chatMessages={chatMessages}
-            onAppendChatMessage={appendChatMessage}
-            onClearChatMessages={clearChatMessages}
-            speakKorean={speakKorean}
-            isKeyLoading={isKeyLoading}
-            isKeyPlaying={isKeyPlaying}
-            hasWordInGarden={hasWordInGarden}
-            onAddTokenToGarden={addVocabFromToken}
-            onActivityComplete={awardActivityXp}
-          />
-        )}
-
         {activeTab === 'grammar' && (
           <GrammarWorkshopView
             initialGrammarId={dailyGrammarId}
@@ -269,7 +255,40 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'profile' && (
+          <section className="max-w-2xl mx-auto space-y-4" aria-label="我的">
+            <div className="rounded-2xl bg-blue-950 text-white p-5">
+              <h1 className="font-semibold text-lg">我的学习</h1>
+              <p className="mt-1 text-blue-100 text-sm">连续 {stats.streakDays} 天 · 今日 {stats.todayXp} XP</p>
+              <button type="button" onClick={()=>setDashboardOpen(true)}
+                className="mt-5 flex w-full items-center gap-2 text-sm py-3 border-t border-white/20">
+                <ChartColumn size={18}/>学习统计<ChevronRight className="ml-auto" size={18}/>
+              </button>
+            </div>
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 text-sm">
+              <h2 className="font-semibold mb-1">每日目标</h2>
+              <GoalControls plan={dailyPlan} stats={stats} onGoals={setLearningGoals}/>
+            </div>
+            <div className="divide-y divide-slate-100 rounded-2xl bg-white border border-slate-200 text-sm">
+              <button type="button" onClick={()=>{setNoteFocusId(null);setActiveTab('notes');}}
+                className="w-full p-4 flex gap-3 items-center">
+                <NotebookPen className="text-blue-700" size={18}/>笔记本
+                <span className="ml-auto text-slate-500">{notes.length} 条</span><ChevronRight size={16}/>
+              </button>
+              <button type="button" onClick={()=>setSettingsOpen(true)}
+                className="w-full p-4 flex gap-3 items-center">
+                <Cloud className="text-blue-700" size={18}/>同步设置
+                <span className="ml-auto text-slate-500">备份 · API</span><ChevronRight size={16}/>
+              </button>
+            </div>
+          </section>
+        )}
+
         {activeTab === 'notes' && (
+          <>
+          <button type="button" className="flex gap-1 items-center mb-2 py-3 text-sm text-blue-700" onClick={()=>setActiveTab('profile')}>
+            <ArrowLeft size={16}/>我的
+          </button>
           <NotesView
             notes={notes}
             onCreate={createNote}
@@ -277,51 +296,9 @@ export default function App() {
             onDelete={deleteNote}
             focusNoteId={noteFocusId}
           />
+          </>
         )}
       </main>
-
-      <footer className="border-t border-slate-200/80 bg-white mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-          <span>한결 HanGyeol · TOPIK 词库与每日一以贯之的韩语沉浸伴学</span>
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setActiveTab('vocab')}
-              className="hover:text-slate-900 cursor-pointer"
-            >
-              每日背词
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('live')}
-              className="hover:text-slate-900 cursor-pointer"
-            >
-              AI 陪练
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('grammar')}
-              className="hover:text-slate-900 cursor-pointer"
-            >
-              语法造句
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('video')}
-              className="hover:text-slate-900 cursor-pointer"
-            >
-              视频解析
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('notes')}
-              className="hover:text-slate-900 cursor-pointer"
-            >
-              笔记本
-            </button>
-          </div>
-        </div>
-      </footer>
 
       <AiSettingsDialog syncWarning={syncWarning}
         open={settingsOpen}

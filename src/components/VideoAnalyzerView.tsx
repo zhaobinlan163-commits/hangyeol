@@ -1,7 +1,7 @@
 import {syncVideos, syncVideo, videoStatus} from '../utils/videoSync';
-import { selectStoredCue, analysisKey, analyzeOnce, cachedAnalysis, cueAt, lastTrack, saveTrack, listVideos, readTrack, readPosition, savePosition, trackId, type LibraryItem, type VideoTrack } from '../utils/videoStudy';
+import { recentAnalysis, savedSentences, selectStoredCue, analysisKey, analyzeOnce, cachedAnalysis, cueAt, lastTrack, saveTrack, listVideos, readTrack, readPosition, savePosition, trackId, type LibraryItem, type VideoTrack } from '../utils/videoStudy';
 import { useYoutubeClock } from '../hooks/useYoutubeClock';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -65,6 +65,15 @@ export function VideoAnalyzerView({
       return true;
     }
   });
+  const [wide,setWide]=useState(false);
+  const toolbar=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!wide) return;
+    toolbar.current?.scrollIntoView({block:'start'});
+    const exit=(event:KeyboardEvent)=>{if(event.key==='Escape') setWide(false);};
+    window.addEventListener('keydown',exit);
+    return ()=>window.removeEventListener('keydown',exit);
+  },[wide]);
   const [playerOpen, setPlayerOpen] = useState<boolean>(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
@@ -110,6 +119,21 @@ export function VideoAnalyzerView({
 
   const player = useYoutubeClock(externalVideo?.videoId,setCurrentTimeSec,startAt);
   const source = externalVideo ? externalVideo.videoId || 'manual' : activeLesson.id;
+  const [savedKeys,setSavedKeys]=useState(new Set<IDBValidKey>());
+  useEffect(()=>{
+    let disposed=false;
+    const refresh=()=>{
+      void savedSentences(source).then(keys=>{
+        if(!disposed) setSavedKeys(new Set(keys));
+      }).catch(storageFailed);
+    };
+    refresh();
+    window.addEventListener('video-saved',refresh);
+    return ()=>{ disposed=true;window.removeEventListener('video-saved',refresh); };
+  },[source]);
+  const savedCueIds=useMemo(()=>new Set(activeCues.filter(c=>
+    c.preParsed || savedKeys.has(analysisKey(source,c.korean))
+  ).map(c=>c.id)),[activeCues,source,savedKeys]);
   const matched = cueAt(activeCues,currentTimeSec);
   const highlightedId = externalVideo?.videoId && !player.failed ? matched?.id : activeCueId;
 
@@ -206,7 +230,7 @@ export function VideoAnalyzerView({
       top:row.offsetTop - Math.max(0,(list.clientHeight-row.offsetHeight)*0.32),
       behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
     });
-  },[highlightedId,following,playerOpen,activeCues]);
+  },[highlightedId,following,playerOpen,activeCues,wide]);
 
   const duration = externalVideo?.cues.at(-1)?.endSec ?? activeLesson.durationSec;
   // Simulated synchronized playback for curated Seoul video lessons
@@ -257,11 +281,20 @@ export function VideoAnalyzerView({
     const cleaned = sentence.trim();
     if (!cleaned) return;
     const id = ++requestId.current;
-    setIsParsing(true);
     setParseError(null);
     if (panel.current) panel.current.scrollTop = 0;
+    const key=analysisKey(scope,cleaned);
+    const recent=!force && recentAnalysis(key);
+    if(recent){
+      setIsParsing(false);
+      setParsedResult(recent);
+      return;
+    }
+    const spinner=window.setTimeout(()=>{
+      if(id===requestId.current) setIsParsing(true);
+    },120);
     try {
-      const data = await analyzeOnce(analysisKey(scope,cleaned),async () => {
+      const data = await analyzeOnce(key,async () => {
         const result = await safeFetchJson<ParsedSentence>('/api/video/parse',{
           method:'POST', headers:{'Content-Type':'application/json'},
           body:JSON.stringify({sentence:cleaned,videoTitle:title}),
@@ -273,6 +306,7 @@ export function VideoAnalyzerView({
     } catch (err) {
       if (id === requestId.current) setParseError(err instanceof Error ? err.message : '台词解析失败，请重试');
     } finally {
+      clearTimeout(spinner);
       if (id === requestId.current) setIsParsing(false);
     }
   };
@@ -772,17 +806,26 @@ export function VideoAnalyzerView({
       {/* Main Split Companion Stage: Left Video + Interactive Subtitles (7 cols) / Right Linguistic Inspector (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
         {/* Left Zone: Player & Synced Interactive Transcript */}
-        <section aria-label="视频播放与互动字幕" className="lg:col-span-7 min-w-0 space-y-5">
+        <section aria-label="视频播放与互动字幕" className={wide?'contents':'lg:col-span-7 min-w-0 space-y-5'}>
           {/* Player Container */}
-          <div className="flex items-center justify-between gap-2">
+          <div ref={toolbar} className="lg:col-span-12 scroll-mt-20 flex items-center justify-between gap-1">
             <button
               type="button"
-              onClick={() => setPlayerOpen((v) => !v)}
+              onClick={() => {setWide(false);setPlayerOpen((v) => !v);}}
               aria-expanded={playerOpen}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg cursor-pointer"
             >
               播放器
               <span className="text-slate-400">{playerOpen ? '收起' : '展开'}</span>
+            </button>
+            <button type="button" aria-pressed={wide}
+              onClick={()=>{setPlayerOpen(true);setWide(!wide);}}
+              className="inline-flex items-center gap-1 rounded-lg px-2 sm:px-4 py-2 text-xs font-semibold bg-slate-900 text-white hover:bg-slate-700">
+              <svg aria-hidden="true" viewBox="0 0 20 14" className="w-4" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="1" y="1" width="18" height="12" rx="2"/>
+                {wide && <path d="M6 1v12M14 1v12"/>}
+              </svg>
+              {wide?'退出宽屏':'宽屏'}
             </button>
             <button
               type="button"
@@ -796,13 +839,13 @@ export function VideoAnalyzerView({
           </div>
           <div
             className={`bg-white border border-slate-200 rounded-2xl overflow-hidden ${
-              playerOpen ? '' : 'hidden lg:block'
+              !playerOpen ? 'hidden' : wide ? 'contents' : ''
             }`}
           >
             {externalVideo && externalVideo.videoId ? (
-              <div ref={player.container} className="aspect-video bg-slate-950" />
+              <div ref={player.container} className={wide?'lg:col-span-12 -mx-4 sm:mx-0 w-[calc(100%+2rem)] sm:w-full aspect-video max-h-[68dvh] bg-black overflow-hidden sm:rounded-xl':'aspect-video bg-slate-950'} />
             ) : (
-              <div className="relative aspect-video bg-slate-900 overflow-hidden">
+              <div className="relative lg:col-span-12 aspect-video bg-slate-900 overflow-hidden">
                 <img
                   src={activeLesson.thumbnailUrl}
                   alt={activeLesson.title}
@@ -891,7 +934,7 @@ export function VideoAnalyzerView({
             )}
 
             {/* Interactive Subtitle Track Below Video */}
-            <div className="p-3 sm:p-5 space-y-3">
+            <div className="lg:col-span-7 min-w-0 bg-white rounded-xl p-3 sm:p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-slate-900 truncate">{activeTitle}</h2>
                 <button type="button" aria-pressed={following} onClick={()=>setFollowing(!following)}
@@ -928,6 +971,8 @@ export function VideoAnalyzerView({
                         >
                           <span className="font-mono-tabular text-xs text-slate-400 pt-0.5 shrink-0">
                             {formatSeconds(cue.startSec)}
+                            {savedCueIds.has(cue.id) &&
+                              <span className="block text-emerald-700 text-[11px]" title="已解析">✓ 已解析</span>}
                           </span>
                           <div className="min-w-0 flex-1">
                             <p
@@ -961,7 +1006,7 @@ export function VideoAnalyzerView({
           </div>
 
           {/* Curated Video Lesson Switcher Strip */}
-          <div className="space-y-3">
+          <div className={wide?'lg:col-span-7 lg:row-start-4 space-y-3':'space-y-3'}>
             <button
               type="button"
               onClick={() => setLessonsOpen((v) => !v)}
@@ -1032,7 +1077,10 @@ export function VideoAnalyzerView({
                 <button type="button" className="lg:hidden text-sm text-blue-700 py-1"
                   onClick={()=>trackList.current?.scrollIntoView({block:'center'})}>↑ 字幕</button>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                  <span>{parsedResult.speechLevel}</span>
+                  <span>{parsedResult.speechLevel}
+                    {savedKeys.has(analysisKey(source,parsedResult.sentence)) &&
+                      <span className="ml-2 text-emerald-700">✓ 已保存</span>}
+                  </span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
@@ -1055,7 +1103,9 @@ export function VideoAnalyzerView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => parseSentenceLive(parsedResult.sentence,true)}
+                      onClick={() => {
+                        if (window.confirm('重新调用 AI 并替换已保存的解析？')) void parseSentenceLive(parsedResult.sentence,true);
+                      }}
                       className="px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-blue-700 cursor-pointer"
                     >
                       重新解析

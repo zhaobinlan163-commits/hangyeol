@@ -169,3 +169,11 @@ test('YouTube caption helpers extract Korean tracks, validate hosts, and parse J
   assert.equal(cues[0].startSec, 2);
   assert.equal(cues[1].korean, '성수동에 왔어요.');
 });
+
+test('compact video tokens retain all dictionary and example fields',()=>{
+  const data=normalizeParsedSentenceResponse({naturalTranslation:'去学校',tokens:[
+    {s:'가요',l:'가다',p:'动词',m:'去',h:'助记',n:'用法',k:false,e:'집에 가요',z:'回家'}
+  ]},'학교에 가요');
+  assert.deepEqual(data.tokens,[{surface:'가요',lemma:'가다',pos:'动词',meaningZh:'去',
+    memriseTip:'助记',nuance:'用法',isKeyVocab:false,exampleKr:'집에 가요',exampleZh:'回家'}]);
+});

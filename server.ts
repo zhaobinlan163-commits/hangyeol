@@ -858,9 +858,8 @@ app.post('/api/video/parse', async (req: Request, res: Response) => {
 上下文参考: "${(contextLine || '').trim()}"
 待解析韩语句子: "${cleanSentence}"
 
-按原句顺序完整拆解每个词，包括重复词、助词和词尾。surface 保留原句词形，长句缩短例句和助记，不能省略后半句。所有解释使用简体中文，并严格输出合法 JSON 对象：
+按原句顺序完整拆解每个词，包括重复词、助词和词尾。surface 保留原句词形，长句缩短例句和助记，不能省略后半句。tokens 中 k 表示是否为重点词汇。所有解释使用简体中文，并严格输出合法 JSON 对象：
 {
-  "sentence": "${cleanSentence}",
   "naturalTranslation": "流畅自然的中文意译",
   "literalTranslation": "按韩语语序逐块直译，帮助理解结构",
   "speechLevel": "敬语等级说明（如 해요체 非格式体敬语 / 반말 平语 / 합쇼체 格式体敬语）",
@@ -869,15 +868,15 @@ app.post('/api/video/parse', async (req: Request, res: Response) => {
   "culturalNuance": "口语缩略、语气词或韩国日常文化小贴士",
   "tokens": [
     {
-      "surface": "句中原文词形",
-      "lemma": "词典原形（动词形容词还原为 -다 形式）",
-      "pos": "词性（动词/形容词/名词/副词/助词）",
-      "meaningZh": "中文释义",
-      "memriseTip": "忆术家风格的谐音/汉字词源/画面联想记忆法",
-      "nuance": "语感或搭配提醒",
-      "isKeyVocab": true,
-      "exampleKr": "简短日常韩语例句",
-      "exampleZh": "例句中文翻译"
+      "s": "原文词形",
+      "l": "词典原形（动词形容词还原为 -다）",
+      "p": "词性",
+      "m": "中文释义",
+      "h": "简短谐音、词源或画面助记",
+      "n": "简短搭配提醒",
+      "k": true,
+      "e": "简短韩语例句",
+      "z": "例句中文翻译"
     }
   ],
   "grammarPoints": [

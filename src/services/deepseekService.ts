@@ -609,17 +609,26 @@ export function normalizeParsedSentenceResponse(
   const rawTokens = Array.isArray(obj.tokens) ? obj.tokens : [];
   const tokens = rawTokens
     .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === 'object'))
-    .map((t) => ({
-      surface: String(t.surface || '').trim(),
-      lemma: String(t.lemma || t.surface || '').trim(),
-      pos: String(t.pos || '词汇').trim(),
-      meaningZh: String(t.meaningZh || '').trim(),
-      memriseTip: String(t.memriseTip || '').trim(),
-      nuance: String(t.nuance || '').trim(),
-      isKeyVocab: toBoolean(t.isKeyVocab, true),
-      exampleKr: String(t.exampleKr || '').trim(),
-      exampleZh: String(t.exampleZh || '').trim(),
-    }))
+    .map((token) => {
+      // Accept both the compact video wire format and existing verbose providers.
+      const t = {
+        surface:token.surface ?? token.s, lemma:token.lemma ?? token.l, pos:token.pos ?? token.p,
+        meaningZh:token.meaningZh ?? token.m, memriseTip:token.memriseTip ?? token.h,
+        nuance:token.nuance ?? token.n, isKeyVocab:token.isKeyVocab ?? token.k,
+        exampleKr:token.exampleKr ?? token.e, exampleZh:token.exampleZh ?? token.z,
+      };
+      return {
+        surface: String(t.surface || '').trim(),
+        lemma: String(t.lemma || t.surface || '').trim(),
+        pos: String(t.pos || '词汇').trim(),
+        meaningZh: String(t.meaningZh || '').trim(),
+        memriseTip: String(t.memriseTip || '').trim(),
+        nuance: String(t.nuance || '').trim(),
+        isKeyVocab: toBoolean(t.isKeyVocab, true),
+        exampleKr: String(t.exampleKr || '').trim(),
+        exampleZh: String(t.exampleZh || '').trim(),
+      };
+    })
     .filter((t) => t.surface.length > 0);
 
   const rawGrammar = Array.isArray(obj.grammarPoints) ? obj.grammarPoints : [];

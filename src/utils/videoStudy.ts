@@ -76,7 +76,7 @@ export async function saveTrack(track:VideoTrack | null, reopen=false) {
 // Only update the selection against the latest stored captions.
 export async function selectStoredCue(track:VideoTrack,selectedId:string) {
   const latest=await readTrack(trackId(track));
-  if(latest && latest.cues.some(c=>c.id===selectedId)) await saveTrack({...latest,selectedId});
+  if(latest && latest.selectedId!==selectedId && latest.cues.some(c=>c.id===selectedId)) await saveTrack({...latest,selectedId});
 }
 
 export async function lastTrack() {
@@ -86,8 +86,23 @@ export async function lastTrack() {
   return saved;
 }
 
+export function savedSentences(source:string) {
+  const prefix=JSON.stringify([source]).slice(0,-1)+',';
+  return videoTransaction('readonly',s=>s.getAllKeys(IDBKeyRange.bound(prefix,prefix+'\uffff')));
+}
+
+function keepRecent(key:string,data:ParsedSentence) {
+  memory.set(key,data);
+  if(memory.size>100) memory.delete(memory.keys().next().value!);
+}
+
+export const recentAnalysis=(key:string)=>memory.get(key);
 export async function cachedAnalysis(key:string) {
-  return memory.get(key) ?? await storeEntry<ParsedSentence>(key).catch(() => undefined);
+  const recent=recentAnalysis(key);
+  if(recent) return recent;
+  const saved=await storeEntry<ParsedSentence>(key).catch(()=>undefined);
+  if(saved) keepRecent(key,saved);
+  return saved;
 }
 
 export function analyzeOnce(key:string, generate:()=>Promise<ParsedSentence>, force=false,
@@ -105,9 +120,9 @@ export function analyzeOnce(key:string, generate:()=>Promise<ParsedSentence>, fo
     }
     const data = await generate();
     if (!data.tokens?.length || !data.naturalTranslation) throw Error('拆解不完整，请重试');
-    memory.set(key,data);
-    if (memory.size > 100) memory.delete(memory.keys().next().value!);
-    await storeEntry(key,data).catch(onStorageError);
+    keepRecent(key,data);
+    const stored=await storeEntry(key,data).catch(onStorageError);
+    if(stored) window.dispatchEvent(new CustomEvent('video-saved',{detail:key}));
     return data;
   })().finally(()=>pending.delete(key));
   pending.set(key,job);

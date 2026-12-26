@@ -87,6 +87,7 @@ async function exchange(kind:Kind,code:string){
     }
     return s.count();
   });
+  if(kind==='analyses' && Object.keys(delta).length) window.dispatchEvent(new Event('video-saved'));
   if(kind==='tracks') window.dispatchEvent(new Event('video-library'));
 }
 export function syncVideo(kind:Kind){

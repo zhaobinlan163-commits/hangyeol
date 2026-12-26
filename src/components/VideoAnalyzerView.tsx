@@ -1,3 +1,4 @@
+import {VIDEO_FOLLOW_KEY} from '../utils/progressSync';
 import {requestAnalysis,useVideoPrefetch} from '../hooks/useVideoPrefetch';
 import {syncVideos, syncVideo, videoStatus} from '../utils/videoSync';
 import { recentAnalysis, savedSentences, selectStoredCue, analysisKey, analyzeOnce, cachedAnalysis, cueAt, lastTrack, saveTrack, listVideos, readTrack, readPosition, savePosition, trackId, type LibraryItem, type VideoTrack } from '../utils/videoStudy';
@@ -52,6 +53,11 @@ export function VideoAnalyzerView({
   const [startAt,setStartAt] = useState(0);
   const trackList = useRef<HTMLUListElement>(null);
   const panel = useRef<HTMLElement>(null);
+  const [followAnalysis,setFollowAnalysis]=useState(()=>{
+    try {return localStorage.getItem(VIDEO_FOLLOW_KEY)==='1';} catch {return false;}
+  });
+  const [unparsed,setUnparsed]=useState('');
+  const liveRequest=useRef<{id:number,key:string}|null>(null);
   const requestId = useRef(0);
   const [following,setFollowing] = useState(true);
   const [storageError,setStorageError] = useState(false);
@@ -142,6 +148,31 @@ export function VideoAnalyzerView({
   const prefetch=useVideoPrefetch(activeCues,anchor,source,activeTitle,
     Boolean(externalVideo && playerOpen && !isLoadingYouTube && !storageError));
 
+  // Following reads existing results only. It must never cancel a video import or start AI.
+  const followedCue=followAnalysis && externalVideo && playerOpen ? matched : undefined;
+  const followedKey=followedCue && analysisKey(source,followedCue.korean);
+  const savedHere=Boolean(followedKey && savedKeys.has(followedKey));
+  useEffect(()=>{
+    if(!followedCue || !followedKey) return;
+    const id=requestId.current;
+    if(liveRequest.current?.id===id && liveRequest.current.key===followedKey) return;
+    liveRequest.current=null;
+    setIsParsing(false);
+    setParseError(null);
+    if(panel.current) panel.current.scrollTop=0;
+    const ready=followedCue.preParsed ?? recentAnalysis(followedKey);
+    setParsedResult(ready ?? null);
+    setUnparsed(ready?'':followedCue.korean);
+    if(ready) return;
+    let disposed=false;
+    void cachedAnalysis(followedKey).then(data=>{
+      if(!data || disposed || id!==requestId.current) return;
+      setParsedResult(data);
+      setUnparsed('');
+    });
+    return ()=>{disposed=true;};
+  },[followedCue,followedKey,savedHere]);
+
   function remember(track: VideoTrack) {
     void saveTrack(track).then(listVideos).then(setLibrary).catch(storageFailed);
   }
@@ -157,6 +188,7 @@ export function VideoAnalyzerView({
     setStartAt(position);
     setCurrentTimeSec(position);
     setExternalVideo(track);
+    setUnparsed('');
     setActiveCueId(cue?.id ?? '');
     setYoutubeUrlInput(track.videoId ? 'https://www.youtube.com/watch?v='+track.videoId : '');
     setIsPlaying(false);
@@ -289,14 +321,18 @@ export function VideoAnalyzerView({
     setParseError(null);
     if (panel.current) panel.current.scrollTop = 0;
     const key=analysisKey(scope,cleaned);
+    setUnparsed('');
+    liveRequest.current=null;
     const recent=!force && recentAnalysis(key);
     if(recent){
       setIsParsing(false);
       setParsedResult(recent);
       return;
     }
+    liveRequest.current={id,key};
+    const isCurrent=()=>id===requestId.current && liveRequest.current?.id===id;
     const spinner=window.setTimeout(()=>{
-      if(id===requestId.current) setIsParsing(true);
+      if(isCurrent()) setIsParsing(true);
     },120);
     try {
       const data = await analyzeOnce(key,async () => {
@@ -304,12 +340,15 @@ export function VideoAnalyzerView({
         if (result.tokens?.length && result.naturalTranslation && !force) onActivityComplete(10);
         return result;
       },force,storageFailed);
-      if (id === requestId.current) setParsedResult(data);
+      if (isCurrent()) setParsedResult(data);
     } catch (err) {
-      if (id === requestId.current) setParseError(err instanceof Error ? err.message : '台词解析失败，请重试');
+      if (isCurrent()) setParseError(err instanceof Error ? err.message : '台词解析失败，请重试');
     } finally {
       clearTimeout(spinner);
-      if (id === requestId.current) setIsParsing(false);
+      if (isCurrent()) {
+        liveRequest.current=null;
+        setIsParsing(false);
+      }
     }
   };
 
@@ -317,6 +356,7 @@ export function VideoAnalyzerView({
     requestId.current++;
     track = {...track,cues:[...track.cues].sort((a,b)=>a.startSec-b.startSec)};
     setExternalVideo(track);
+    setUnparsed('');
     setStartAt(0);
     setLibraryOpen(false);
     setPlayerOpen(true);
@@ -341,6 +381,7 @@ export function VideoAnalyzerView({
     setFollowing(true);
     void saveTrack(null).catch(storageFailed);
     setExternalVideo(null);
+    setUnparsed('');
     setSelectedLessonId(lesson.id);
     setIsPlaying(false);
     setCurrentTimeSec(0);
@@ -1071,6 +1112,21 @@ export function VideoAnalyzerView({
           aria-label="台词词汇与语法实时解析面板"
           className="scroll-mt-16 lg:col-span-5 min-w-0 [overflow-wrap:anywhere] bg-white border border-slate-200 rounded-2xl p-3 sm:p-6 space-y-3 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto"
         >
+          {externalVideo && activeCues.length>0 && (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer font-semibold text-slate-800">
+                <input type="checkbox" role="switch" checked={followAnalysis}
+                  onChange={e=>{
+                    const enabled=e.currentTarget.checked;
+                    setFollowAnalysis(enabled);
+                    try {localStorage.setItem(VIDEO_FOLLOW_KEY,enabled?'1':'0');} catch { /* session only */ }
+                  }}
+                  className="appearance-none w-9 h-5 rounded-full bg-slate-300 checked:bg-blue-600 relative after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform checked:after:translate-x-4 cursor-pointer"/>
+                解析跟随
+              </label>
+              <span className="text-slate-500">{followAnalysis?'只读已有解析':'手动切换'}</span>
+            </div>
+          )}
           {isParsing ? (
             <div className="py-16 flex flex-col items-center justify-center text-center gap-3">
               <Loader2 className="w-6 h-6 text-blue-700 animate-spin" aria-hidden="true" />
@@ -1286,6 +1342,15 @@ export function VideoAnalyzerView({
                 </div>
               )}
             </>
+          ) : unparsed ? (
+            <div className="space-y-3 py-4">
+              <h2 className="font-kr text-xl font-bold [overflow-wrap:anywhere]">{unparsed}</h2>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-slate-500">暂无解析</span>
+                <button type="button" className="bg-blue-700 rounded-lg text-white text-sm px-4 py-3"
+                  onClick={()=>void parseSentenceLive(unparsed)}>解析本句</button>
+              </div>
+            </div>
           ) : (
             <p className="text-sm text-slate-500 py-8">
               点击左侧视频中的任意一句韩语字幕，或在顶部贴入 YouTube 台词即可实时查看逐词原形、忆术家助记法与语法解析。

@@ -25,17 +25,10 @@ export function scheduledReviews(cards: VocabCard[], now = Date.now()) {
   return buildEbbinghausReviewQueue(due, [], now, due.length);
 }
 
-export function studyProgress(plan: DailyVocabPlan, stats: DailyStats, due: number, seconds: number) {
+export function studyProgress(plan: DailyVocabPlan) {
   const learned = new Set(plan.stage1ConfirmedIds).size;
-  const grammar = new Set(plan.grammarDoneIds?.filter(id => byId.has(id))).size;
-  const completed = [
-    learned >= plan.dailyCount,
-    grammar >= grammarGoal(plan.grammarGoal),
-    due === 0,
-    stats.todayXp >= stats.dailyXpGoal,
-    seconds >= stats.dailyMinutesGoal * 60,
-  ];
-  return { learned, grammar, completed: completed.filter(Boolean).length, total: completed.length };
+  const goal = plan.dailyCount;
+  return { learned, goal, complete: learned >= goal, percent: Math.min(100, 100 * learned / goal) };
 }
 
 export function dailyDrawRequest(cards: VocabCard[], count: number, level: DailyVocabPlan['targetLevel'], seed: string) {

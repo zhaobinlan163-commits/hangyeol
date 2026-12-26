@@ -73,7 +73,7 @@ export default function StudyDashboard({cards,known,stats,days,close}:Props) {
           ['词卡掌握率',percent(known,cards.length),known+' / '+cards.length+' 词'],
           ['语法掌握率',percent(progress.mastered,progress.grammar),progress.mastered+' / '+progress.grammar+' · 已读 '+progress.read],
           ['测试正确率',exam ? percent(exam.correct,exam.total) : '—',exam ? '已交 '+exam.tests+' 份 · 对 '+exam.correct+'/'+exam.total : '记录读取失败'],
-          ['今日学习',formatPracticeDuration(time.week[6].seconds),'目标 '+stats.dailyMinutesGoal+' 分钟'],
+          ['今日学习',formatPracticeDuration(time.week[6].seconds),'仅作记录'],
         ].map(([label,value,detail])=><div key={label} className="rounded-xl bg-blue-50 p-3">
           <p className="text-xs">{label}</p>
           <strong className="my-1 block text-lg text-blue-800">{value}</strong>

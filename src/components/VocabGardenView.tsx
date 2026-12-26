@@ -48,7 +48,6 @@ import {
   isCardDue,
 } from '../utils/srs';
 import { DailyVocabSession } from './DailyVocabSession';
-import { CheckinCalendar } from './CheckinCalendar';
 import { GrowthStageIcon } from './GrowthStageIcon';
 import { KoreanReadButton } from './KoreanReadButton';
 import { TopikWordbookBrowser } from './TopikWordbookBrowser';
@@ -105,7 +104,6 @@ interface VocabGardenViewProps {
   dailyPlan: DailyVocabPlan;
   autoLaunchTrigger: number;
   onDailyGrammar: (id: string) => void;
-  onSetGoals: (grammar: number, minutes: number, xp: number) => void;
   speakKorean: (text: string, opts?: { slow?: boolean }) => Promise<void>;
   isKeyPlaying: (text: string, slow?: boolean) => boolean;
   isKeyLoading: (text: string, slow?: boolean) => boolean;
@@ -135,9 +133,6 @@ interface VocabGardenViewProps {
   }) => { ok: boolean; error?: string };
   onImportOfficialTopikWords: (words: OfficialTopikWord[]) => number;
   onDeleteCard: (cardId: string) => void;
-  checkins: Record<string, number>;
-  todayCheckinSeconds: number;
-  checkinTargetSeconds: number;
 }
 
 export function VocabGardenView({
@@ -145,7 +140,7 @@ export function VocabGardenView({
   cards,
   stats,
   dailyPlan,
-  autoLaunchTrigger, onDailyGrammar, onSetGoals,
+  autoLaunchTrigger, onDailyGrammar,
   speakKorean,
   isKeyPlaying,
   isKeyLoading,
@@ -157,9 +152,6 @@ export function VocabGardenView({
   onAddCustomVocab,
   onImportOfficialTopikWords,
   onDeleteCard,
-  checkins,
-  todayCheckinSeconds,
-  checkinTargetSeconds,
 }: VocabGardenViewProps) {
   const [showPlan, setShowPlan] = useState(false);
   const [subView, setSubView] = useState<VocabSubView>('garden');
@@ -359,7 +351,6 @@ export function VocabGardenView({
   const topikCounts = useMemo(() => countByTopikLevel(cards), [cards]);
   const summary = useMemo(() => computeGardenSummary(scopedByTopikCards), [scopedByTopikCards]);
 
-  const todayIdSet = useMemo(() => new Set(dailyPlan.drawnCardIds), [dailyPlan.drawnCardIds]);
 
   const filteredCards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -438,10 +429,6 @@ export function VocabGardenView({
     [cards]
   );
 
-  const stage3PassedTodayCount = useMemo(
-    () => dailyPlan.stage3PassedIds.filter((id) => todayIdSet.has(id)).length,
-    [dailyPlan.stage3PassedIds, todayIdSet]
-  );
 
   const configChanged =
     draftCount !== dailyPlan.dailyCount || draftLevel !== dailyPlan.targetLevel;
@@ -500,7 +487,7 @@ export function VocabGardenView({
             }`}
           >
             <Sprout className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-            每日背词 ({cards.length})
+            每日背词
           </button>
           <button
             type="button"
@@ -548,34 +535,12 @@ export function VocabGardenView({
             aria-label="今日 TOPIK 每日背词计划"
             className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-7 space-y-4 sm:space-y-3"
           >
-            {/* Header + Adjustable Daily Quota Controls */}
-            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3 pb-6 border-b border-slate-100">
-              <div className="space-y-2 max-w-xl">
-                <div className="hidden sm:block sm:space-y-2">
-                  <p className="text-xs font-medium text-blue-700 tabular-nums">
-                    {dailyPlan.dateKey} · 连续打卡 {stats.streakDays} 天 · 按词表顺序学
-                  </p>
-                  <h1 className="text-xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                    <button type="button" title="查看今日计划" aria-expanded={showPlan} onClick={() => setShowPlan(!showPlan)}>每日任务</button>
-                  </h1>
-                  <p className="text-sm text-slate-600 leading-relaxed">
-                    按词表顺序学 {dailyPlan.dailyCount} 个新词：初学 → 复习 → 巩固。
-                  </p>
-                </div>
-                <div className={showPlan ? '' : 'sm:hidden'}>
-                  <DailyStudyPlan plan={dailyPlan} stats={stats} seconds={todayCheckinSeconds}
-                    due={dueQueue.length} pending={pendingLearnCount} drawing={isDrawingDaily}
-                    onLearn={() => {
-                      if (pendingLearnCount) launchStage('learn');
-                      else void drawDailyTopikDeck(draftCount, draftLevel, true);
-                    }}
-                    onReview={() => { if (dueQueue.length) launchStage('review', dueQueue); }}
-                    onGrammar={onDailyGrammar} onGoals={onSetGoals} />
-                </div>
-              </div>
-
+            <DailyStudyPlan plan={dailyPlan} stats={stats} onGrammar={onDailyGrammar}
+              expanded={showPlan} onToggle={()=>setShowPlan(!showPlan)} />
+            {!showPlan && drawError && <p role="alert" className="text-xs text-rose-700">{drawError}</p>}
+            <div id="draw-options" hidden={!showPlan}>
               {/* Adjustable Quota & Level Control Panel */}
-              <div className="w-full lg:w-[440px] p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-3.5 shrink-0">
+              <div className="w-full p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-3.5 shrink-0">
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="daily-vocab-quota-slider"
@@ -713,49 +678,44 @@ export function VocabGardenView({
                 type="button"
                 data-testid="launch-stage-learn"
                 disabled={isDrawingDaily}
-                onClick={() => launchStage('learn')}
-                className="py-2 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition-colors cursor-pointer"
+                onClick={() => pendingLearnCount ? launchStage('learn') : void drawDailyTopikDeck(draftCount,draftLevel,true)}
+                className="py-2 rounded-lg disabled:opacity-60 border border-blue-700 bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold transition-colors cursor-pointer"
               >
-                初学
-                <span className="block text-[10px] font-normal text-slate-500 tabular-nums">
-                  {pendingLearnCount}
+                {pendingLearnCount ? '初学' : isDrawingDaily ? '抽取中' : '抽词'}
+                <span className="block text-xs font-normal text-blue-50 tabular-nums">
+                  {pendingLearnCount || draftCount} 词
                 </span>
               </button>
               <button
                 type="button"
-                data-testid="launch-stage-review"
-                onClick={() => launchStage('review')}
-                className="py-2 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold transition-colors cursor-pointer"
+                data-testid="launch-stage-review" disabled={!cards.length}
+                onClick={() => launchStage('review',dueQueue.length ? dueQueue : undefined)}
+                className="py-2 rounded-lg disabled:opacity-60 border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold transition-colors cursor-pointer"
               >
                 复习
                 <span className="block text-[10px] font-normal text-slate-500 tabular-nums">
-                  {ebbinghausSummary.dueNowCount}
+                  {dueQueue.length}
                 </span>
               </button>
               <button
                 type="button"
-                data-testid="launch-stage-check"
+                data-testid="launch-stage-check" disabled={!cards.length}
                 onClick={() => launchStage('check')}
-                className="py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition-colors cursor-pointer"
+                className="py-2 rounded-lg disabled:opacity-60 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition-colors cursor-pointer"
               >
                 巩固
-                <span className="block text-[10px] font-normal text-slate-500 tabular-nums">
-                  {stage3PassedTodayCount}/{todayDrawnCards.length || dailyPlan.dailyCount}
-                </span>
               </button>
               <button
                 type="button"
-                data-testid="launch-flashcard-today"
+                data-testid="launch-flashcard-today" disabled={!cards.length}
                 onClick={() => launchStage('flashcard')}
-                className="py-2 rounded-lg border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                className="py-2 rounded-lg disabled:opacity-60 border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
               >
                 闪卡
-                <span className="block text-[10px] font-normal text-slate-500 tabular-nums">
-                  {todayDrawnCards.length || dailyPlan.dailyCount}
-                </span>
               </button>
             </div>
-              {/* Ebbinghaus Curve Summary Strip */}
+            <details className="hidden lg:block text-sm text-slate-600">
+              <summary className="cursor-pointer py-1">记忆分布</summary>
             <div className="hidden lg:grid pt-4 border-t border-slate-100 lg:grid-cols-4 gap-4">
               <div>
                 <p className="text-xs text-slate-500">没记住 · 待优先回炉</p>
@@ -786,14 +746,8 @@ export function VocabGardenView({
                 </p>
               </div>
             </div>
+            </details>
           </section>
-
-          <CheckinCalendar
-            checkins={checkins}
-            todaySeconds={todayCheckinSeconds}
-            targetSeconds={checkinTargetSeconds}
-            streakDays={stats.streakDays}
-          />
 
           {/* Two-Zone Wordbook & Inspector */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">

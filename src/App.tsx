@@ -11,9 +11,8 @@ import { useAutoSync } from './hooks/useAutoSync';
 import { computeGardenSummary } from './utils/srs';
 import { TopBar } from './components/TopBar';
 import { AiSettingsDialog } from './components/AiSettingsDialog';
-import { DailyOverviewBar } from './components/DailyOverviewBar';
+import { grammarGoal, studyProgress } from './utils/studyPlan';
 import { VocabGardenView } from './components/VocabGardenView';
-import { GoalControls } from './components/DailyStudyPlan';
 import { GrammarWorkshopView } from './components/GrammarWorkshopView';
 import { VideoAnalyzerView } from './components/VideoAnalyzerView';
 import { NotesView } from './components/NotesView';
@@ -39,7 +38,6 @@ export default function App() {
     checkins,
     mergeCheckins,
     todayCheckinSeconds,
-    checkinTargetSeconds,
     setDailyVocabConfig,
     applyDailyDrawnWords,
     recordEbbinghausOutcome,
@@ -129,12 +127,7 @@ export default function App() {
         <StudyDashboard cards={vocabCards} known={gardenSummary.bloomedCount} stats={stats}
           days={checkins} close={() => setDashboardOpen(false)} />
       </Suspense>}
-      {activeTab === 'vocab' && <DailyOverviewBar
-        onStats={() => setDashboardOpen(true)}
-        stats={stats}
-        learned={new Set(dailyPlan.stage1ConfirmedIds).size}
-        wordGoal={dailyPlan.dailyCount}
-      />}
+
 
       {audioNotice && !audioError && (
         <div
@@ -197,7 +190,6 @@ export default function App() {
             stats={stats}
             dailyPlan={dailyPlan}
             autoLaunchTrigger={reviewLaunchTrigger}
-            onSetGoals={setLearningGoals}
             onDailyGrammar={id => {
               setReviewLaunchTrigger(0);
               setDailyGrammarId(id);
@@ -215,9 +207,6 @@ export default function App() {
             onAddCustomVocab={addCustomVocab}
             onImportOfficialTopikWords={importOfficialTopikWords}
             onDeleteCard={deleteVocabCard}
-            checkins={checkins}
-            todayCheckinSeconds={todayCheckinSeconds}
-            checkinTargetSeconds={checkinTargetSeconds}
           />
         )}
 
@@ -259,7 +248,7 @@ export default function App() {
           <section className="max-w-2xl mx-auto space-y-4" aria-label="我的">
             <div className="rounded-2xl bg-blue-950 text-white p-5">
               <h1 className="font-semibold text-lg">我的学习</h1>
-              <p className="mt-1 text-blue-100 text-sm">连续 {stats.streakDays} 天 · 今日 {stats.todayXp} XP</p>
+              <p className="mt-1 text-blue-100 text-sm">今日记住 {studyProgress(dailyPlan).learned} / {dailyPlan.dailyCount} 词</p>
               <button type="button" onClick={()=>setDashboardOpen(true)}
                 className="mt-5 flex w-full items-center gap-2 text-sm py-3 border-t border-white/20">
                 <ChartColumn size={18}/>学习统计<ChevronRight className="ml-auto" size={18}/>
@@ -267,7 +256,20 @@ export default function App() {
             </div>
             <div className="bg-white rounded-2xl border border-slate-200 p-4 text-sm">
               <h2 className="font-semibold mb-1">每日目标</h2>
-              <GoalControls plan={dailyPlan} stats={stats} onGoals={setLearningGoals}/>
+              <div className="grid grid-cols-2 gap-4 mt-3 text-slate-600">
+                <label className="grid gap-1">每日新词
+                  <select aria-label="新词目标" className="border border-slate-200 rounded-lg p-2 min-h-11"
+                    value={dailyPlan.dailyCount} onChange={e=>setDailyVocabConfig(Number(e.target.value),dailyPlan.targetLevel)}>
+                    {Array.from({length:46},(_,i)=><option key={i} value={i+5}>{i+5} 词</option>)}
+                  </select>
+                </label>
+                <label className="grid gap-1">每日语法
+                  <select aria-label="语法目标" className="border border-slate-200 rounded-lg p-2 min-h-11"
+                    value={grammarGoal(dailyPlan.grammarGoal)} onChange={e=>setLearningGoals(Number(e.target.value),stats.dailyMinutesGoal,stats.dailyXpGoal)}>
+                    {[1,2,3,4,5].map(n=><option key={n} value={n}>{n} 条</option>)}
+                  </select>
+                </label>
+              </div>
             </div>
             <div className="divide-y divide-slate-100 rounded-2xl bg-white border border-slate-200 text-sm">
               <button type="button" onClick={()=>{setNoteFocusId(null);setActiveTab('notes');}}

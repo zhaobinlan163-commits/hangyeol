@@ -26,7 +26,7 @@ export function TopBar({
   return (
     <>
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200">
-      <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 h-12 sm:h-16 flex items-center justify-between gap-2 sm:gap-8">
+      <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 h-12 sm:h-16 flex items-center justify-between gap-2 lg:gap-8">
 
         <button
           type="button"
@@ -47,7 +47,7 @@ export function TopBar({
         </button>
 
         {/* 桌面端：完整导航 */}
-        <nav aria-label="主导航" className="hidden md:flex items-center gap-7 text-sm font-medium">
+        <nav aria-label="主导航" className="hidden md:flex items-center gap-4 lg:gap-7 text-sm font-medium">
           {NAV_ITEMS.map((item) => {
             const isActive = (activeTab === 'notes' ? 'profile' : activeTab) === item.id;
             return (
@@ -82,7 +82,7 @@ export function TopBar({
           <button
             type="button"
             onClick={onStartDailyReview}
-            className="inline-flex px-3 py-1.5 text-xs sm:text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+            className="hidden md:inline-flex px-3 py-1.5 text-xs sm:text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
           >
             {dueCount > 0 ? `复习 (${dueCount})` : '今日复习'}
           </button>

@@ -30,9 +30,11 @@ it('selects unstudied grammar in grade order, counts once, and preserves the goa
 
 it('keeps the new-word goal independent of repeated reviews, XP, and study time', () => {
   const today = {...plan, stage1ConfirmedIds:['a','a','b','c','d'], grammarDoneIds:grammarTasks(plan,stats).todo.map(g=>g.id)};
-  assert.equal(studyProgress(today,stats,1,899).completed,2);
+  assert.deepEqual(studyProgress(today),{learned:4,goal:5,complete:false,percent:80});
   today.stage1ConfirmedIds.push('e');
-  assert.equal(studyProgress(today,stats,0,900).completed,5);
+  assert.equal(studyProgress(today).complete,true);
+  today.stage1ConfirmedIds.push('f');
+  assert.deepEqual(studyProgress(today),{learned:6,goal:5,complete:true,percent:100});
 });
 
 it('schedules only due learned cards, prioritizes forgotten ones and excludes every local word from draws', () => {
@@ -64,8 +66,8 @@ it('loads a legacy plan, avoids mastered grammar and rotates when a grade is fin
   assert.notEqual(review.todo[0].id,next.todo[0].id);
 });
 
-it('keeps a longer study goal independent of the fixed fifteen-minute check-in', () => {
-  const custom = {...stats, dailyMinutesGoal:30};
-  assert.equal(studyProgress(plan, custom, 0, 900).completed,2);
-  assert.equal(studyProgress(plan, custom, 0, 1800).completed,3);
+it('does not count draws, forgotten words, reviews or yesterday’s confirmations',()=>{
+  const today={...plan,drawnCardIds:['a','b'],stage1ForgottenIds:['b'],stage2ReviewedIds:['b'],stage1ConfirmedIds:['a']};
+  assert.equal(studyProgress(today).learned,1);
+  assert.equal(studyProgress(planForToday(today,'2026-01-02')).learned,0);
 });

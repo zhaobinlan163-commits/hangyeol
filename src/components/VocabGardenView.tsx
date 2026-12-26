@@ -8,6 +8,7 @@ import {
   AlertCircle,
   BookOpen,
   CheckCircle2,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -1048,15 +1049,18 @@ export function VocabGardenView({
                       </p>
                     </div>
 
-                    {/* Ebbinghaus Curve Card Status */}
-                    <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2.5">
-                      <div className="flex justify-between text-xs"><span>进度</span><WordDots card={inspectedCard}/></div>
-                      <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
-                        <GrowthStageIcon stage={inspectedCard.stage} />
-                        <span>
-                          记住 {inspectedCard.correctCount} 次 · 没记住 {inspectedCard.wrongCount} 次
-                        </span>
-                      </div>
+                    <div role="group" aria-label="单词进度"
+                      className="flex items-center justify-between gap-1 rounded-xl bg-slate-50 px-2 sm:px-3 py-3 text-xs tabular-nums text-slate-600">
+                      <span className="inline-flex items-center gap-1" aria-label={`阶段 ${inspectedCard.stage}/5`}>
+                        <GrowthStageIcon stage={inspectedCard.stage} showText={false}/>{inspectedCard.stage}/5
+                      </span>
+                      <WordDots card={inspectedCard}/>
+                      <span className="inline-flex items-center text-emerald-700">
+                        <Check size={15} aria-hidden="true"/><span className="sr-only">记住</span>{inspectedCard.correctCount}
+                      </span>
+                      <span className="inline-flex items-center text-rose-700">
+                        <X size={15} aria-hidden="true"/><span className="sr-only">没记住</span>{inspectedCard.wrongCount}
+                      </span>
                     </div>
 
                     {/* Editable Memrise Mem */}
@@ -1146,9 +1150,10 @@ export function VocabGardenView({
                           onClick={() =>
                             onRecordEbbinghausOutcome(inspectedCard.id, 'remembered', 'review', true)
                           }
-                          className="px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors cursor-pointer"
+                          aria-label="推进进度" title="推进进度"
+                          className="inline-flex items-center justify-center w-16 h-11 rounded-xl text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50"
                         >
-                          推进曲线 (+1 节点)
+                          <Check size={22} strokeWidth={2.5} aria-hidden="true"/>
                         </button>
                         <button
                           type="button"
@@ -1156,9 +1161,10 @@ export function VocabGardenView({
                           onClick={() =>
                             onRecordEbbinghausOutcome(inspectedCard.id, 'forgotten', 'review')
                           }
-                          className="px-3 py-2 text-xs font-semibold text-rose-800 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer"
+                          aria-label="没记住" title="没记住"
+                          className="inline-flex items-center justify-center w-16 h-11 rounded-xl text-rose-700 bg-rose-50 hover:bg-rose-100 disabled:opacity-50"
                         >
-                          标为没记住
+                          <X size={22} strokeWidth={2.5} aria-hidden="true"/>
                         </button>
                       </div>
                       <button

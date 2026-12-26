@@ -49,10 +49,10 @@ function parseTimestampToSeconds(ts: string): number | null {
   const parts = clean.split(':').map((p) => Number(p));
   if (parts.some((n) => Number.isNaN(n))) return null;
   if (parts.length === 3) {
-    return Math.floor(parts[0] * 3600 + parts[1] * 60 + parts[2]);
+    return parts[0] * 3600 + parts[1] * 60 + parts[2];
   }
   if (parts.length === 2) {
-    return Math.floor(parts[0] * 60 + parts[1]);
+    return parts[0] * 60 + parts[1];
   }
   return null;
 }
@@ -101,10 +101,11 @@ export function parseTranscriptText(rawText: string): SubtitleCue[] {
         .filter(Boolean);
       if (contentLines.length === 0) continue;
 
-      const korean = contentLines[0];
-      const chinese = contentLines[1] || '';
+      const translation = contentLines.findIndex((line,i) => i > 0 && /[\u3400-\u9fff]/.test(line) && !/[가-힣]/.test(line));
+      const korean = contentLines.slice(0,translation < 0 ? undefined : translation).join(' ');
+      const chinese = translation < 0 ? '' : contentLines.slice(translation).join(' ');
       const prev = cues[cues.length - 1];
-      if (prev && prev.korean === korean) {
+      if (prev && prev.korean === korean && prev.endSec >= startSec) {
         prev.endSec = Math.max(prev.endSec, endSec);
         continue;
       }
@@ -112,7 +113,7 @@ export function parseTranscriptText(rawText: string): SubtitleCue[] {
       cues.push({
         id: `srt-${i}-${startSec}`,
         startSec,
-        endSec: Math.max(endSec, startSec + 1),
+        endSec: endSec > startSec ? endSec : startSec + 1,
         korean,
         chinese,
       });
@@ -158,6 +159,10 @@ export function parseTranscriptText(rawText: string): SubtitleCue[] {
         chinese: '',
       });
     }
+  }
+  // Copied transcripts only provide starts. Keep each line active until the next timestamp.
+  for (let i=1; i<cues.length; i++) {
+    if (cues[i].startSec > cues[i-1].startSec) cues[i-1].endSec = cues[i].startSec;
   }
   return cues;
 }

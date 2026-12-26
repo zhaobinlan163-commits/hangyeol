@@ -117,10 +117,11 @@ export function parseYouTubeJson3Events(payload: unknown): SubtitleCue[] {
 
     if (!text || text === '\n') continue;
 
-    const startSec = Math.max(0, Math.floor((ev.tStartMs ?? 0) / 1000));
-    const durSec = Math.max(2, Math.ceil((ev.dDurationMs ?? 3000) / 1000));
+    const startSec = Math.max(0, (ev.tStartMs ?? 0) / 1000);
+    const durSec = Math.max(0.001, (ev.dDurationMs || 3000) / 1000);
     const prev = cues[cues.length - 1];
-    if (prev && prev.korean === text) {
+    if (prev && prev.korean === text && prev.endSec >= startSec) {
+      prev.endSec = Math.max(prev.endSec,startSec + durSec);
       continue;
     }
 

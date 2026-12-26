@@ -856,7 +856,7 @@ app.post('/api/video/parse', async (req: Request, res: Response) => {
 上下文参考: "${(contextLine || '').trim()}"
 待解析韩语句子: "${cleanSentence}"
 
-请全面拆解这句韩语，所有解释使用简体中文，并严格输出合法 JSON 对象：
+按原句顺序完整拆解每个词，包括重复词、助词和词尾。surface 保留原句词形，长句缩短例句和助记，不能省略后半句。所有解释使用简体中文，并严格输出合法 JSON 对象：
 {
   "sentence": "${cleanSentence}",
   "naturalTranslation": "流畅自然的中文意译",
@@ -898,6 +898,7 @@ app.post('/api/video/parse', async (req: Request, res: Response) => {
         { role: 'user', content: prompt },
       ],
       temperature: 0.3,
+      maxTokens: Math.min(8192, Math.max(2600, 900 + cleanSentence.split(/\s+/).length * 240)),
       fallbackError: '台词解析返回为空',
       normalize: (raw) => normalizeParsedSentenceResponse(raw, cleanSentence),
     });

@@ -97,7 +97,7 @@ export default function StudyDashboard({cards,known,stats,days,close}:Props) {
         {!exam ? <p>记录读取失败</p> : !exam.weak.length ? <p className="py-2 text-slate-500">暂无待巩固项</p> :
           exam.weak.slice(0,5).map(({key,question:q,wrong,total})=>
             <div key={key} className="flex justify-between gap-2 border-b border-slate-100 py-2">
-              <span className="break-words min-w-0">{q.kind==='spelling'?q.answer:q.kind==='vocab'?q.prompt:byId.get(q.sourceId)?.pattern ?? q.prompt}
+              <span className="break-words min-w-0">{q.kind==='spelling'?q.answer:q.kind==='vocab'?(q.audio?.text??q.prompt):byId.get(q.sourceId)?.pattern ?? q.prompt}
                 <small className="block text-slate-500">{q.grade}级 · {topics[q.kind]}</small>
               </span>
               <span className="shrink-0">错 {wrong}/{total} 次</span>

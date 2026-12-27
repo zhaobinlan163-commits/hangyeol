@@ -1,3 +1,4 @@
+import {WordClip} from './VideoClip';
 import { useListPreviewCount } from '../hooks/useListPreviewCount';
 import {WordDots} from './WordDots';
 import { WordButton } from './WordButton';
@@ -102,6 +103,7 @@ interface VocabGardenViewProps {
   dailyPlan: DailyVocabPlan;
   autoLaunchTrigger: number;
   onDailyGrammar: (id: string) => void;
+  stopAudio:()=>void;
   speakKorean: (text: string, opts?: { slow?: boolean }) => Promise<void>;
   isKeyPlaying: (text: string, slow?: boolean) => boolean;
   isKeyLoading: (text: string, slow?: boolean) => boolean;
@@ -140,7 +142,7 @@ export function VocabGardenView({
   stats,
   dailyPlan,
   autoLaunchTrigger, onDailyGrammar,
-  speakKorean,
+  speakKorean, stopAudio,
   isKeyPlaying,
   isKeyLoading,
   onSetDailyConfig,
@@ -394,7 +396,7 @@ export function VocabGardenView({
   // Render Active 3-Stage or Flashcard Session
   if (subView === 'practice' && !activeSession) {
     return <Suspense fallback={<p>加载中…</p>}>
-      <PracticeView scope={{
+      <PracticeView isKeyLoading={isKeyLoading} isKeyPlaying={isKeyPlaying} stopAudio={stopAudio} speakKorean={speakKorean} scope={{
         forgotten:new Set(forgottenCards.map(c=>c.korean.trim())),
         words:new Set(cards.filter(c=>!isPendingLearn(c)).map(c=>c.korean.trim())),
         grammar:new Set([...(stats.readGrammarIds??[]),...stats.masteredGrammarIds,...(dailyPlan.grammarDoneIds??[])]),
@@ -1090,6 +1092,7 @@ export function VocabGardenView({
                     </div>
                   </div>
 
+                  <WordClip key={inspectedCard.id} word={inspectedCard.korean} lemma={inspectedCard.lemma}/>
                   <div className="space-y-4">
                     <div>
                       <p className="text-xs text-slate-500 mb-1">中文释义</p>

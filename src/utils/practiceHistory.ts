@@ -11,6 +11,10 @@ function valid(p: Paper) {
     && (p.level === 'all' || grade(p.level)) && Number.isFinite(p.startedAt)
     && Array.isArray(p.questions) && ((p.questions.length >= 1 && p.questions.length <= 5) || p.questions.length === 10)
     && p.questions.every(q => q && [q.id,q.prompt,q.sourceId,q.answer,q.explanation].every(text)
+      && (q.audio===undefined || (q.audio && text(q.audio.text) && (q.audio.clip===undefined ||
+        (q.audio.clip && /^[a-zA-Z0-9_-]{11}$/.test(q.audio.clip.videoId) &&
+          Number.isFinite(q.audio.clip.start) && q.audio.clip.start>=0 &&
+          Number.isFinite(q.audio.clip.end) && q.audio.clip.end>q.audio.clip.start))))
       && typeof q.clue === 'string' && grade(q.grade) && Array.isArray(q.options)
       && (['grammar','vocab'].includes(q.kind)
         ? q.options.length === 4 && q.options.every(text) && q.options.includes(q.answer)

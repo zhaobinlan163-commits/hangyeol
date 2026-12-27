@@ -1,3 +1,6 @@
+import {VideoClip} from './VideoClip';
+import {findClips} from '../utils/videoWords';
+import {listening,listeningQuestions,label,type Listening} from '../utils/listening';
 import { WordButton } from './WordButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { levels, type GrammarLevelFilter } from '../data/grammarLibrary';
@@ -18,7 +21,10 @@ function Feedback({paper,index}: {paper:Paper; index:number}) {
   </div>;
 }
 
-export default function PracticeView({onExit,onSaved,scope}:{scope:StudyScope; onExit:()=>void; onSaved:()=>void}) {
+export default function PracticeView({onExit,onSaved,scope,speakKorean,stopAudio,isKeyLoading,isKeyPlaying}:{
+  isKeyLoading:(text:string,slow?:boolean)=>boolean;
+  isKeyPlaying:(text:string,slow?:boolean)=>boolean;
+  stopAudio:()=>void;speakKorean:(text:string,opts?:{slow?:boolean})=>Promise<void>;scope:StudyScope; onExit:()=>void; onSaved:()=>void}) {
   const [history,setHistory] = useState(() => {
     try { return readHistory(); } catch { return null; }
   });
@@ -27,6 +33,7 @@ export default function PracticeView({onExit,onSaved,scope}:{scope:StudyScope; o
   const [showReview,setShowReview] = useState(false);
   const points = useMemo(() => analyzePractice(history ?? []), [history]);
   const recommended = points.filter(point => !point.mastered).slice(0,5);
+  const [listen,setListen]=useState<Listening>();
   const [topic,setTopic] = useState<Topic>('mixed');
   const [level,setLevel] = useState<GrammarLevelFilter>('all');
   const [count,setCount] = useState<5|10>(5);
@@ -79,10 +86,14 @@ export default function PracticeView({onExit,onSaved,scope}:{scope:StudyScope; o
         words = await response.json();
       }
       if (!controller.signal.aborted) {
-        const questions = buildQuestions(topic,level,count,words,{
+        const selection={
           ...scope,
           weak:new Set(points.filter(p=>!p.mastered).map(p=>p.key)),
-        });
+        };
+        const hits=listen==='video' ? await findClips(new Set(words.filter(w=>level==='all'||w.levelNum===level).map(w=>w.korean))) : undefined;
+        if(controller.signal.aborted) return;
+        const questions=listen?listeningQuestions(listen,level,count,words,selection,hits):buildQuestions(topic,level,count,words,selection);
+        if(!questions.length) return setError('未匹配到原声，请导入带韩语字幕的 YouTube 视频或更换等级');
         persist({id:crypto.randomUUID(),topic,level,mode,startedAt:Date.now(),questions,answers:[]});
       }
     } catch {
@@ -94,6 +105,7 @@ export default function PracticeView({onExit,onSaved,scope}:{scope:StudyScope; o
 
   const index = paper ? paper.answers.length - Number(feedback) : 0;
   const q = paper?.questions[index];
+  useEffect(()=>()=>stopAudio(),[q?.id,stopAudio]);
   function submit() {
     if (!paper || !q || feedback) return;
     const result = submitAnswer(paper,q.id,input);
@@ -104,7 +116,7 @@ export default function PracticeView({onExit,onSaved,scope}:{scope:StudyScope; o
   return <section className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-4 space-y-4 text-slate-800 break-words">
     <header className="flex items-center gap-3">
       <button className={chip} aria-label="返回" onClick={() => paper ? open() : showReview ? setShowReview(false) : onExit()}>←</button>
-      <h2 className="font-bold">{paper ? topics[paper.topic] + (paper.mode === 'test' ? '测试' : '练习') : showReview ? '错题本' : '练习与测试'}</h2>
+      <h2 className="font-bold">{paper ? (label(paper.questions[0])??topics[paper.topic]) + (paper.mode === 'test' ? '测试' : '练习') : showReview ? '错题本' : '练习与测试'}</h2>
       {paper && q && <span className="ml-auto text-sm">{index+1} / {paper.questions.length}</span>}
     </header>
     {(!history || error) && <p role="alert" className="text-rose-700 text-sm">{error || '记录读取失败，已停止写入'}</p>}
@@ -118,8 +130,8 @@ export default function PracticeView({onExit,onSaved,scope}:{scope:StudyScope; o
       {!points.length && <p className="text-sm text-slate-500">暂无错题</p>}
       {points.slice(0,reviewLimit).map(point => <details key={point.key} className="border-t pt-3 text-sm">
         <summary className="cursor-pointer">
-          {point.mastered ? '已掌握' : '待巩固'} · {topics[point.question.kind]} · {point.question.grade}级 · 错 {point.wrong}/{point.total} 次
-          <span className="block mt-1">{point.question.prompt}</span>
+          {point.mastered ? '已掌握' : '待巩固'} · {label(point.question)??topics[point.question.kind]} · {point.question.grade}级 · 错 {point.wrong}/{point.total} 次
+          <span className="block mt-1">{point.question.audio?.text??point.question.prompt}</span>
         </summary>
         <div className="my-2 space-y-1">
           <p>最近错答 · {point.lastError?.response}</p>
@@ -137,7 +149,11 @@ export default function PracticeView({onExit,onSaved,scope}:{scope:StudyScope; o
           <button className={chip} aria-pressed={mode==='test'} onClick={()=>setMode('test')}>专项测试</button>
         </div>
         <div className="grid grid-cols-3 gap-2">
-          {(Object.keys(topics) as Topic[]).map(t=><button key={t} className={chip} aria-pressed={topic===t} onClick={()=>setTopic(t)}>{topics[t]}</button>)}
+          {(Object.keys(topics) as Topic[]).map(t=><button key={t} className={chip} aria-pressed={!listen && topic===t} onClick={()=>{setListen(undefined);setTopic(t);setError('');}}>{topics[t]}</button>)}
+          <div className="col-span-3 grid grid-cols-2 gap-2 border-t pt-2">
+            {(Object.keys(listening) as Listening[]).map(t=><button key={t} className={chip} aria-pressed={listen===t}
+              onClick={()=>{setListen(t);setError('');setTopic(t==='sentence'?'blank':t==='dictation'?'spelling':'vocab');}}><span aria-hidden="true">♫ </span>{listening[t]}</button>)}
+          </div>
         </div>
         <div className="flex gap-2">
           <select aria-label="TOPIK 等级" className={chip+' flex-1'} value={level} onChange={e=>setLevel(e.target.value==='all'?'all':Number(e.target.value) as GrammarLevelFilter)}>
@@ -146,7 +162,7 @@ export default function PracticeView({onExit,onSaved,scope}:{scope:StudyScope; o
           </select>
           {([5,10] as const).map(n=><button key={n} className={chip+' px-4'} aria-pressed={n===count} onClick={()=>setCount(n)}>{n} 题</button>)}
         </div>
-        <p className="text-xs text-slate-500">{mode==='test'?'交卷后显示答案':'提交后显示解析'} · 已学优先，约两成拓展，题源不足时补题</p>
+        <p className="text-xs text-slate-500">{mode==='test'?'交卷后显示答案':'提交后显示解析'} · {listen==='video'?'按匹配词量出题，最多为所选题数':'已学优先，约两成拓展，题源不足时补题'}</p>
         <button className={action} onClick={start}>{busy?'出题中…':'开始'}</button>
       </fieldset>
       <button className={chip + ' w-full'} disabled={busy} onClick={()=>setShowReview(true)}>
@@ -155,7 +171,7 @@ export default function PracticeView({onExit,onSaved,scope}:{scope:StudyScope; o
       <h3 className="font-bold">答题历史</h3>
       {!history.length && <p className="text-sm text-slate-500">暂无记录</p>}
       {history.slice(0,paperLimit).map(h=><div key={h.id}><button disabled={busy} onClick={()=>open(h)} className="flex w-full items-center justify-between text-left text-sm border-t pt-3">
-        <span>{topics[h.topic]} · {h.mode==='test'?'测试':'练习'} · {h.level==='all'?'全部':h.level+'级'}
+        <span>{label(h.questions[0])??topics[h.topic]} · {h.mode==='test'?'测试':'练习'} · {h.level==='all'?'全部':h.level+'级'}
           <small className="block text-slate-500">{new Date(h.startedAt).toLocaleString()}</small></span>
         <span className="text-blue-700">{h.finishedAt ? score(h).percent+'% 回顾' : h.answers.length+'/'+h.questions.length+' 继续'} →</span>
       </button>
@@ -168,8 +184,17 @@ export default function PracticeView({onExit,onSaved,scope}:{scope:StudyScope; o
     </>}
     {paper && q && <div key={q.id} className="space-y-4">
       <progress aria-label="进度" className="block w-full h-1.5 accent-blue-700" value={paper.answers.length} max={paper.questions.length}/>
-      <p className="text-xs text-blue-700">TOPIK {q.grade}级 · {instructions[q.kind]}</p>
-      <p className="text-xl font-bold" lang={q.kind==='spelling'?'zh':'ko'}>{q.prompt}</p>
+      <p className="text-xs text-blue-700">TOPIK {q.grade}级 · {label(q)??instructions[q.kind]}</p>
+      {q.audio && <div className="space-y-3">
+        {q.audio.clip && <VideoClip clip={q.audio.clip}/>}
+        <div className="flex gap-2">
+          <button type="button" className={chip+' flex-1 bg-blue-50 text-blue-800'} disabled={isKeyLoading(q.audio.text)}
+            onClick={()=>speakKorean(q.audio!.text)}>{isKeyLoading(q.audio.text)?'加载中':isKeyPlaying(q.audio.text)?'■ 停止':q.audio.clip?'朗读替代':'▶ 播放'}</button>
+          <button type="button" className={chip} disabled={isKeyLoading(q.audio.text,true)}
+            onClick={()=>speakKorean(q.audio!.text,{slow:true})}>{isKeyLoading(q.audio.text,true)?'加载中':isKeyPlaying(q.audio.text,true)?'■ 停止':'慢速'}</button>
+        </div>
+      </div>}
+      {(!q.audio || q.audio.clip || q.kind==='blank') && <p className="text-xl font-bold" lang={q.kind==='spelling'?'zh':'ko'}>{q.prompt}</p>}
       <p className="text-sm text-slate-600">{q.clue}</p>
       {feedback ? <>
         <Feedback paper={paper} index={index}/>
@@ -188,7 +213,7 @@ export default function PracticeView({onExit,onSaved,scope}:{scope:StudyScope; o
         <strong className="text-2xl">{score(paper).percent}%</strong>　答对 {score(paper).correct} / {paper.questions.length}
       </div>
       {paper.questions.map((item,i)=><details key={item.id} className="text-sm border-t pt-3">
-        <summary className="cursor-pointer">{paper.answers[i].correct?'✓':'✕'} {i+1}. {topics[item.kind]} · {item.grade}级 · {item.prompt}</summary>
+        <summary className="cursor-pointer">{paper.answers[i].correct?'✓':'✕'} {i+1}. {label(item)??topics[item.kind]} · {item.grade}级 · {item.audio?.text??item.prompt}</summary>
         <p className="my-2">{item.clue}</p>
         {item.options.length>0 && <p className="mb-2">{item.options.join(' / ')}</p>}
         <Feedback paper={paper} index={i}/>

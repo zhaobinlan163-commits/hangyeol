@@ -45,7 +45,7 @@ function loadApi() {
   return loading;
 }
 
-export function useYoutubeClock(videoId:string | undefined, setTime:(seconds:number)=>void, startAt:number) {
+export function useYoutubeClock(videoId:string | undefined, setTime:(seconds:number)=>void, startAt:number, clipEnd?:number) {
   const container = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
   const pending = useRef<number | null>(null);
@@ -79,6 +79,7 @@ export function useYoutubeClock(videoId:string | undefined, setTime:(seconds:num
           setFailed(false);
           player.current = instance;
           if (pending.current !== null) instance.seekTo(pending.current,true);
+          else if(clipEnd!==undefined) instance.seekTo(startAt,true);
           pending.current = null;
           timer = window.setInterval(() => {
             setPlaying(instance?.getPlayerState()===1);
@@ -97,7 +98,7 @@ export function useYoutubeClock(videoId:string | undefined, setTime:(seconds:num
       instance?.destroy();
       element.replaceChildren();
     };
-  },[videoId,setTime,startAt]);
+  },[videoId,setTime,startAt,clipEnd]);
   function seek(time:number) {
     if (!videoId) return;
     if (player.current) player.current.seekTo(time,true);

@@ -1,3 +1,4 @@
+import {WordClip} from './VideoClip';
 import {WordDots} from './WordDots';
 import {GROUP_SIZE} from '../utils/studyPlan';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -640,6 +641,7 @@ export function DailyVocabSession({
           </div>
         </div>
 
+        {(isStage1Intro || isFlipped) && <WordClip key={activeCard.id} word={activeCard.korean} lemma={activeCard.lemma}/>}
         {/* Action Footer for Flashcard */}
         {!feedback && (
           <div className="flex items-center justify-center gap-3 pt-1">

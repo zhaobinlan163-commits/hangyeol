@@ -26,6 +26,8 @@ export function useKoreanAudio() {
   const [audioNotice, setAudioNotice] = useState<string | null>(null);
   const [audioEngine, setAudioEngine] = useState<'standard-ko'>('standard-ko');
 
+  const requestId=useRef(0);
+  const localVoice=useRef<SpeechSynthesisUtterance|null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const activeSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const activeHtmlAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -49,6 +51,12 @@ export function useKoreanAudio() {
   }, []);
 
   const stopAudio = useCallback(() => {
+    requestId.current++;
+    setLoadingKey(null);
+    if(localVoice.current){
+      localVoice.current=null;
+      window.speechSynthesis.cancel();
+    }
     if (activeSourceRef.current) {
       try {
         activeSourceRef.current.onended = null;
@@ -116,7 +124,10 @@ export function useKoreanAudio() {
       // Unlock AudioContext synchronously within the click gesture BEFORE any await
       const ctx = ensureUnlockedAudioContext();
       stopAudio();
+      const request=requestId.current;
+      window.speechSynthesis?.getVoices(); // Warm up the device voice list before a possible fallback.
       setAudioError(null);
+      setAudioNotice(null);
 
       try {
         let entry = audioCache.get(key);
@@ -148,6 +159,7 @@ export function useKoreanAudio() {
           audioCache.set(key, entry);
         }
 
+        if(request!==requestId.current) return;
         setLoadingKey(null);
         setPlayingKey(key);
         setAudioEngine(entry.engine);
@@ -159,6 +171,7 @@ export function useKoreanAudio() {
               await ctx.resume();
             }
             const decoded = await ctx.decodeAudioData(entry.rawBuffer.slice(0));
+            if(request!==requestId.current) return;
             const source = ctx.createBufferSource();
             source.buffer = decoded;
             source.connect(ctx.destination);
@@ -176,11 +189,32 @@ export function useKoreanAudio() {
           }
         }
 
+        if(request!==requestId.current) return;
         await playWithHtmlAudio(entry.rawBuffer, entry.mimeType, key);
-      } catch (err) {
+      } catch {
+        if(request!==requestId.current) return;
         setLoadingKey(null);
         setPlayingKey(null);
-        setAudioError(err instanceof Error ? err.message : '韩语发音播放失败，请检查网络连接或浏览器音量设置。');
+        const synth=window.speechSynthesis;
+        const voice=synth?.getVoices().find(v=>v.localService && /^ko(-|_|$)/i.test(v.lang));
+        if(!voice){
+          setAudioError('朗读暂不可用，请检查网络或安装韩语语音');
+          return;
+        }
+        const utterance=new SpeechSynthesisUtterance(cleaned);
+        utterance.voice=voice;
+        utterance.lang=voice.lang;
+        utterance.rate=slow?0.7:1;
+        localVoice.current=utterance;
+        setPlayingKey(key);
+        setAudioNotice('正在使用本机韩语语音');
+        utterance.onend=utterance.onerror=(e:Event)=>{
+          if(localVoice.current!==utterance) return;
+          localVoice.current=null;
+          setPlayingKey(null);
+          if(e.type==='error') setAudioError('本机朗读失败，请检查韩语语音设置');
+        };
+        synth.speak(utterance);
       }
     },
     [playingKey, ensureUnlockedAudioContext, stopAudio, playWithHtmlAudio]

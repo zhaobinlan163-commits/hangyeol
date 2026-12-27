@@ -1,3 +1,5 @@
+import {wordStatus} from '../utils/videoWords';
+import type {VocabCard} from '../types/learning';
 import {VIDEO_FOLLOW_KEY} from '../utils/progressSync';
 import {requestAnalysis,useVideoPrefetch} from '../hooks/useVideoPrefetch';
 import {syncVideos, syncVideo, videoStatus} from '../utils/videoSync';
@@ -27,6 +29,7 @@ import { extractYouTubeId, formatSeconds, parseTranscriptText } from '../utils/k
 import { KoreanReadButton } from './KoreanReadButton';
 
 interface VideoAnalyzerViewProps {
+  cards:VocabCard[];
   speakKorean: (text: string, opts?: { slow?: boolean }) => Promise<void>;
   isKeyLoading: (text: string, slow?: boolean) => boolean;
   isKeyPlaying: (text: string, slow?: boolean) => boolean;
@@ -36,6 +39,7 @@ interface VideoAnalyzerViewProps {
 }
 
 export function VideoAnalyzerView({
+  cards,
   speakKorean,
   isKeyLoading,
   isKeyPlaying,
@@ -122,6 +126,18 @@ export function VideoAnalyzerView({
 
   const activeLesson =
     CURATED_VIDEO_LESSONS.find((l) => l.id === selectedLessonId) ?? CURATED_VIDEO_LESSONS[0];
+  const [highlight,setHighlight]=useState(true);
+  const status=useMemo(()=>wordStatus(cards),[cards]);
+  function subtitle(text:string){
+    if(!highlight) return text;
+    return text.split(/([가-힣]+)/).map((part,i)=>{
+      if(i%2===0) return part;
+      const state=status(part);
+      if(state==='known') return part;
+      return <mark key={i} title={state==='new'?'生词':'学习中'}
+        className={state==='new'?'bg-transparent text-inherit underline decoration-amber-500 decoration-2 underline-offset-4':'rounded bg-blue-100 text-blue-900'}>{part}</mark>;
+    });
+  }
   const activeCues = externalVideo ? externalVideo.cues : activeLesson.cues;
   const activeTitle = externalVideo ? externalVideo.title : activeLesson.title;
 
@@ -917,7 +933,7 @@ export function VideoAnalyzerView({
                     {activeCue && (
                       <div className="text-center space-y-1 max-w-2xl mx-auto">
                         <p className="font-kr text-lg sm:text-xl font-bold text-white leading-snug drop-shadow-xs">
-                          {activeCue.korean}
+                          {subtitle(activeCue.korean)}
                         </p>
                         {activeCue.chinese && (
                           <p className="text-xs sm:text-sm text-slate-200">
@@ -1000,6 +1016,8 @@ export function VideoAnalyzerView({
             <div className="lg:col-span-7 min-w-0 bg-white rounded-xl p-3 sm:p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-slate-900 truncate">{activeTitle}</h2>
+                <button type="button" aria-pressed={highlight} title="生词下划线，学习中蓝底" onClick={()=>setHighlight(!highlight)}
+                  className="shrink-0 rounded-lg bg-slate-100 px-2 py-2 text-xs aria-pressed:bg-amber-50 aria-pressed:text-amber-800">生词</button>
                 <button type="button" aria-pressed={following} onClick={()=>setFollowing(!following)}
                   className="shrink-0 rounded-lg bg-slate-100 px-3 py-2 text-xs aria-pressed:bg-blue-50 aria-pressed:text-blue-700">
                   {following ? '跟随中' : '跟随播放'}
@@ -1056,7 +1074,7 @@ export function VideoAnalyzerView({
                                 isSelected ? 'font-bold text-blue-950' : 'font-medium text-slate-900'
                               }`}
                             >
-                              {cue.korean}
+                              {subtitle(cue.korean)}
                             </p>
                             {cue.chinese && (
                               <p className="text-xs text-slate-500 mt-0.5">{cue.chinese}</p>

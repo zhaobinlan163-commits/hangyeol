@@ -54,7 +54,7 @@ export default function App() {
   } = useLearningStore();
 
   const {
-    speakKorean,
+    speakKorean, stopAudio,
     isKeyPlaying,
     isKeyLoading,
     audioNotice,
@@ -183,7 +183,7 @@ export default function App() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-5">
         {activeTab === 'vocab' && (
           <VocabGardenView
-            onPracticeSaved={() => setPracticeVersion(v => v + 1)}
+            stopAudio={stopAudio} onPracticeSaved={() => setPracticeVersion(v => v + 1)}
             cards={vocabCards}
             stats={stats}
             dailyPlan={dailyPlan}
@@ -232,7 +232,7 @@ export default function App() {
         )}
 
         {activeTab === 'video' && (
-          <VideoAnalyzerView
+          <VideoAnalyzerView cards={vocabCards}
             speakKorean={speakKorean}
             isKeyLoading={isKeyLoading}
             isKeyPlaying={isKeyPlaying}

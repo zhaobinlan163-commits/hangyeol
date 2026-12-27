@@ -1,3 +1,4 @@
+import type {Clip} from './videoWords';
 import { blanks } from '../data/practiceBlanks';
 import { lessons, type GrammarLevelFilter } from '../data/grammarLibrary';
 import type { OfficialTopikWord } from '../types/learning';
@@ -18,6 +19,7 @@ export type Question = {
   options: string[];
   answer: string;
   explanation: string;
+  audio?:{text:string;clip?:Clip};
 };
 export type Attempt = {
   id: string;
@@ -61,19 +63,21 @@ export type PracticeWord = Pick<OfficialTopikWord,'id'|'korean'|'meaningZh'|'pos
 export interface StudyScope {
   forgotten?:Set<string>;
   weak?:Set<string>;
+  eligible?:Set<string>;
   words:Set<string>;
   grammar:Set<string>;
   grade:number;
 }
 
-export function buildQuestions(topic: Topic, level: GrammarLevelFilter, count: 5 | 10, words: PracticeWord[], scope?:StudyScope) {
+export function buildQuestions(topic: Topic, level: GrammarLevelFilter, count: 5 | 10, words: PracticeWord[], scope?:StudyScope, size:number=count) {
   const grades = lessons.filter(g => level === 'all' || g.grade === level);
   const grammar = shuffle(grades);
-  const pool = shuffle(words.filter(w => level === 'all' || w.levelNum === level));
+  const bank=words.filter(w=>level==='all'||w.levelNum===level);
+  const pool=shuffle(scope?.eligible?bank.filter(w=>scope.eligible!.has(w.korean)):bank);
   const used = new Set<string>();
   const kinds: Kind[] = ['vocab','blank','spelling','grammar'];
 
-  const order = Array.from({length:count}, (_,i) => topic === 'mixed' ? kinds[i%4] : topic);
+  const order = Array.from({length:size}, (_,i) => topic === 'mixed' ? kinds[i%4] : topic);
   // analyzePractice returns unresolved errors in descending priority.
   const ranks=new Map(Array.from(scope?.weak??[],(key,i)=>[key,i] as const));
   const wordRank=(w:PracticeWord)=>ranks.get('vocab:'+w.id) ??
@@ -115,8 +119,8 @@ export function buildQuestions(topic: Topic, level: GrammarLevelFilter, count: 5
   }
   const blankCount=order.filter(k=>k==='blank').length;
   const grammarCount=order.filter(k=>k==='grammar').length;
-  const wordCount=count-blankCount-grammarCount;
-  const quota=scope?count/5:0;
+  const wordCount=size-blankCount-grammarCount;
+  const quota=scope?Math.round(size/5):0;
   const knownWords=pool.filter(familiarWord).length;
   const knownGrammar=grammar.filter(familiarGrammar).length;
   const knownBlanks=grammar.filter(g=>blanks[g.id] && familiarGrammar(g)).length;
@@ -145,7 +149,7 @@ export function buildQuestions(topic: Topic, level: GrammarLevelFilter, count: 5
       const choice = kind === 'vocab';
       const answer = choice ? w.meaningZh : w.korean;
       const meanings = new Set(w.meaningZh.split(/[、，,；;／/]/).map(s => s.trim()));
-      const candidates = choice ? pool.filter(other => !other.meaningZh.split(/[、，,；;／/]/).some(part => meanings.has(part.trim()))) : [];
+      const candidates = choice ? bank.filter(other => !other.meaningZh.split(/[、，,；;／/]/).some(part => meanings.has(part.trim()))) : [];
       const nearby = scope ? candidates.filter(c=>c.levelNum===w.levelNum) : [];
       return {
         id: kind + ':' + w.id, kind, sourceId:w.id, grade:w.levelNum,

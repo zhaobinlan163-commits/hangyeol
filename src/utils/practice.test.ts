@@ -1,3 +1,6 @@
+import {listeningQuestions} from './listening';
+import {forms,collectHits,wordStatus} from './videoWords';
+import {SEED_VOCAB_CARDS} from '../data/seedData';
 import { analyzePractice } from './practiceReview';
 import { validateHistory } from './practiceHistory';
 import { historyKey, savePaper, readHistory } from './practiceHistory';
@@ -159,4 +162,42 @@ it('prioritizes unresolved mistakes and forgotten cards without losing extension
   scope.weak.add('grammar:'+id);
   for(const topic of ['blank','grammar'] as const)
     assert.ok(buildQuestions(topic,'all',5,[],scope).some(item=>item.sourceId===id));
+});
+
+it('matches particle and verb forms, keeps mastered words plain and clips overlapping subtitles',()=>{
+  assert.ok(forms('학교에서').includes('학교'));
+  assert.ok(forms('공부했어요').includes('공부하다'));
+  assert.ok(!forms('대학교').includes('학교'));
+  const status=wordStatus([{...SEED_VOCAB_CARDS[0],korean:'학교',lemma:'학교',stage:5,isForgotten:false}]);
+  assert.equal(status('학교에서'),'known');
+  assert.equal(status('가방은'),'new');
+  const hits=collectHits(null,'abcdefghijk','영상',[
+    {id:'a',korean:'학교에서 공부했어요',chinese:'',startSec:2,endSec:6},
+    {id:'b',korean:'내일',chinese:'',startSec:5,endSec:7}]);
+  assert.equal(hits.get('공부하다')?.clip.end,5);
+  assert.equal(hits.get('학교')?.surface,'학교에서');
+});
+it('keeps listening answers hidden, prioritizes mistakes and preserves audio on retry',()=>{
+  const word=words.find(w=>w.korean==='학교')!;
+  const scope={words:new Set<string>(),grammar:new Set<string>(),grade:1,weak:new Set(['vocab:'+word.id])};
+  for(const t of ['choice','dictation','sentence','video'] as const){
+    const hits=collectHits(new Set(['학교']),'abcdefghijk','영상',[{id:'a',korean:'학교에서 공부했어요',chinese:'',startSec:2,endSec:6}]);
+    const questions=listeningQuestions(t,'all',5,words,scope,hits);
+    const q=questions[0];
+    assert.ok(q.audio?.text);
+    if(t!=='sentence') assert.equal(q.sourceId,word.id);
+    if(t==='sentence') assert.equal(q.audio.text,q.prompt.replace('____',q.answer));
+    if(t==='video') {
+      assert.equal(questions.length,1);
+      assert.equal(q.prompt,'____ 공부했어요');
+      assert.equal(q.audio.clip?.start,2);
+    }
+    assert.ok(!q.prompt.includes(q.answer));
+    const paper:Paper={...sample(),level:'all',topic:q.kind,mode:'practice',questions};
+    const wrong=submitAnswer(paper,q.id,q.options.find(o=>o!==q.answer)??'틀림');
+    const saved=validateHistory(JSON.parse(JSON.stringify([wrong])))[0];
+    assert.deepEqual(analyzePractice([saved])[0].question.audio,q.audio);
+    assert.equal(submitAnswer(paper,q.id,q.answer).answers[0].correct,true);
+  }
+  assert.deepEqual(listeningQuestions('video',1,5,words,scope,new Map()),[]);
 });

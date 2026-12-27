@@ -97,3 +97,13 @@ it('preserves long-term notes past the previous 500 note cutoff', () => {
   const merged = reconcile(snapshot({...first,hangyeol_notes_v1:notes}),archive());
   assert.equal(merged.result.hangyeol_notes_v1.length,502);
 });
+
+it('keeps the newest grammar rating from each device without losing other mastery',()=>{
+  const base=archive(),a=archive(),b=archive();
+  a.hangyeol_stats_v2.grammarRatings={g:{known:true,at:4},h:{known:true,at:2}};
+  a.hangyeol_stats_v2.masteredGrammarIds=['g','h'];
+  b.hangyeol_stats_v2.grammarRatings={g:{known:false,at:5}};
+  const {result}=reconcile(a,b,base);
+  assert.deepEqual(result.hangyeol_stats_v2.masteredGrammarIds,['h']);
+  assert.equal(result.hangyeol_stats_v2.grammarRatings?.g.known,false);
+});

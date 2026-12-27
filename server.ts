@@ -296,6 +296,12 @@ app.get('/api/topik/stats', (_req: Request, res: Response) => {
 });
 
 // Only the fields used by practice. Learning history stays in the browser.
+const offlineBook=OFFICIAL_TOPIK_WORDS.map((word,index)=>({...word,bookIndex:index}))
+  .sort((a,b)=>Number(b.isOfficialTopik)-Number(a.isOfficialTopik)||a.levelNum-b.levelNum||a.freqRank-b.freqRank);
+const rankedBook=offlineBook.map(w=>OFFICIAL_TOPIK_WORDS[w.bookIndex]);
+app.get('/api/topik/offline-book',(_req,res)=>{
+  res.set('Cache-Control','public, max-age=86400').json(offlineBook);
+});
 const practiceWords = OFFICIAL_TOPIK_WORDS.map(({id,korean,meaningZh,pos,levelNum,collocation,collocationZh})=>
   ({id,korean,meaningZh,pos,levelNum,collocation,collocationZh}));
 app.get('/api/topik/practice-words', (_req,res)=>{
@@ -361,22 +367,11 @@ app.post('/api/topik/daily-draw', (req: Request, res: Response) => {
       : []
   );
 
-  const levelPool = OFFICIAL_TOPIK_WORDS.filter((w) => {
+  const rankedPool = rankedBook.filter((w) => {
     if (!level || level === 'all') return true;
     if (level === 'TOPIK 3-4级') return w.levelNum === 3 || w.levelNum === 4;
     if (level === 'TOPIK 5-6级') return w.levelNum === 5 || w.levelNum === 6;
     return w.level === level;
-  });
-
-  // Sort by official syllabus priority & frequency rank so drawn words are genuinely useful
-  const rankedPool = [...levelPool].sort((a, b) => {
-    if (a.isOfficialTopik !== b.isOfficialTopik) {
-      return a.isOfficialTopik ? -1 : 1;
-    }
-    if (a.levelNum !== b.levelNum) {
-      return a.levelNum - b.levelNum;
-    }
-    return a.freqRank - b.freqRank;
   });
 
   const freshPool = rankedPool.filter((w) => !excludeSet.has(w.korean.trim()));
@@ -395,7 +390,7 @@ app.post('/api/topik/daily-draw', (req: Request, res: Response) => {
       requestedCount,
       sequential: true,
       remainingPoolCount: Math.max(0, freshPool.length - drawnSeq.length),
-      totalLevelPoolCount: levelPool.length,
+      totalLevelPoolCount: rankedPool.length,
     });
   }
 
@@ -429,7 +424,7 @@ app.post('/api/topik/daily-draw', (req: Request, res: Response) => {
     count: drawn.length,
     requestedCount,
     remainingPoolCount: Math.max(0, freshPool.length - drawn.length),
-    totalLevelPoolCount: levelPool.length,
+    totalLevelPoolCount: rankedPool.length,
   });
 });
 

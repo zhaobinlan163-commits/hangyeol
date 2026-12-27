@@ -29,6 +29,7 @@ function loadInitialNotes(): StudyNote[] {
       .filter((item) => item && typeof item.id === 'string')
       .map((item) => ({
         id: String(item.id),
+        ...(typeof item.grammarId==='string'?{grammarId:item.grammarId}:{}),
         title: typeof item.title === 'string' ? item.title : '',
         body: typeof item.body === 'string' ? item.body : '',
         tags: normalizeTags(item.tags),
@@ -47,11 +48,11 @@ export function useNotesStore() {
     persistLearning(NOTES_STORAGE_KEY, notes);
   }, [notes]);
 
-  const createNote = useCallback((title = '', body = '', tags: string[] = []): string => {
+  const createNote = useCallback((title = '', body = '', tags: string[] = [], grammarId?:string): string => {
     const now = Date.now();
     const id = `note-${now}-${Math.random().toString(36).slice(2, 7)}`;
     setNotes((prev) => [
-      { id, title, body, tags: normalizeTags(tags), createdAt: now, updatedAt: now },
+      { id, title, body, ...(grammarId?{grammarId}:{}), tags: normalizeTags(tags), createdAt: now, updatedAt: now },
       ...prev,
     ]);
     return id;

@@ -13,6 +13,9 @@ export type Snapshot = {
 
 export function snapshot(data: Record<string, unknown>): Snapshot {
   const s = data as Snapshot;
+  const ratings=s.hangyeol_stats_v2?.grammarRatings;
+  if(ratings!==undefined && (!ratings || typeof ratings!=='object' || Array.isArray(ratings) ||
+    Object.values(ratings).some(r=>!r || !Number.isFinite(r.at)||typeof r.known!=='boolean'))) throw Error('语法闪卡格式错误');
   if (s.hangyeol_practice_v1 !== undefined) validateHistory(s.hangyeol_practice_v1);
   for (const rows of [s.hangyeol_vocab_v1, s.hangyeol_notes_v1, s.hangyeol_chat_v1]) {
     if (!Array.isArray(rows) || rows.some(row => !row || !row.id || typeof row.id !== 'string') ||
@@ -80,6 +83,16 @@ export function reconcile(local: Snapshot, remote: Snapshot, base?: Snapshot, ch
   }
   stats.readGrammarIds = union(l.readGrammarIds ?? [], r.readGrammarIds ?? []);
   stats.masteredGrammarIds = union(l.masteredGrammarIds, r.masteredGrammarIds);
+  if(l.grammarRatings || r.grammarRatings){
+    const ratings={...l.grammarRatings};
+    for(const [id,rating] of Object.entries(r.grammarRatings??{})){
+      if(!Object.hasOwn(ratings,id)||rating.at>ratings[id].at) ratings[id]=rating;
+    }
+    stats.grammarRatings=ratings;
+    const known=new Set(stats.masteredGrammarIds);
+    for(const [id,rating] of Object.entries(ratings)) rating.known?known.add(id):known.delete(id);
+    stats.masteredGrammarIds=[...known];
+  }
   const a = local.hangyeol_daily_plan_v1, b = remote.hangyeol_daily_plan_v1, prev = base?.hangyeol_daily_plan_v1;
   const plan = { ...(a.dateKey >= b.dateKey ? a : b) };
   plan.grammarGoal = pick('语法目标', a.grammarGoal ?? 2, b.grammarGoal ?? 2, prev?.grammarGoal ?? 2);

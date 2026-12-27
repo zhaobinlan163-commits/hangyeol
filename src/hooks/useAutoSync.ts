@@ -10,6 +10,13 @@ function binding() {
 }
 
 export function useAutoSync(version: object, mergeCheckins: (remote: Record<string, number>) => void) {
+  const [online,setOnline]=useState(()=>navigator.onLine);
+  useEffect(()=>{
+    const update=()=>setOnline(navigator.onLine);
+    window.addEventListener('offline',update);
+    window.addEventListener('online',update);
+    return ()=>{window.removeEventListener('offline',update);window.removeEventListener('online',update);};
+  },[]);
   const [{ code, revision }, setBinding] = useState(binding);
   const uploaded = useRef(version);
   const latest = useRef(version);
@@ -87,7 +94,7 @@ export function useAutoSync(version: object, mergeCheckins: (remote: Record<stri
   // One timer per dirty period so continuous typing cannot postpone sync indefinitely.
   const dirty = uploaded.current !== version;
   useEffect(() => {
-    if (!ready || !dirty || !code || !revision || !isAutoSyncEnabled()) return;
+    if (!online || !ready || !dirty || !code || !revision || !isAutoSyncEnabled()) return;
     const current = () => code === getProgressCode() && revision === localRevision(code) && isAutoSyncEnabled();
     const timer = window.setTimeout(async () => {
       if (!current()) {
@@ -117,8 +124,9 @@ export function useAutoSync(version: object, mergeCheckins: (remote: Record<stri
       }
     }, 8000 * 2 ** retryCount);
     return () => window.clearTimeout(timer);
-  }, [dirty, code, revision, ready, retryCount]);
+  }, [dirty, code, revision, ready, retryCount,online]);
 
+  if(!online) return {syncWarning:'离线 · 本机保存',canDraw:!code||!isAutoSyncEnabled()||Boolean(revision && localRevision(code)===revision)};
   const syncWarning = warning || (code && (!code.startsWith('hg_') || !revision) ? '请先备份，再生成新码' : '');
   return {syncWarning, canDraw: !code || !isAutoSyncEnabled() || (ready && !syncWarning)};
 }

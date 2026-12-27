@@ -23,6 +23,11 @@ export default defineConfig(() => {
             return;
           }
           const distDir = path.resolve(rootDir, 'dist');
+          const files=fs.readdirSync(path.join(distDir,'assets')).filter(f=>/\.(js|css)$/.test(f)).sort();
+          const sw=path.join(distDir,'sw.js');
+          fs.writeFileSync(sw,fs.readFileSync(sw,'utf8')
+            .replace('/* ASSETS */',files.map(f=>JSON.stringify('/assets/'+f)).join(','))
+            .replace('__BUILD__',String(Date.now())));
           const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {

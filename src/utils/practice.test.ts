@@ -1,3 +1,4 @@
+import {grammarDeck} from './grammarDeck';
 import {listeningQuestions} from './listening';
 import {forms,collectHits,wordStatus} from './videoWords';
 import {SEED_VOCAB_CARDS} from '../data/seedData';
@@ -200,4 +201,14 @@ it('keeps listening answers hidden, prioritizes mistakes and preserves audio on 
     assert.equal(submitAnswer(paper,q.id,q.answer).answers[0].correct,true);
   }
   assert.deepEqual(listeningQuestions('video',1,5,words,scope,new Map()),[]);
+});
+
+it('prioritizes missed grammar within the filter until it is reviewed',()=>{
+  const p={...sample(),mode:'practice' as const};
+  const q=p.questions[0];
+  const wrong=submitAnswer(p,q.id,'틀림',10);
+  const ids=['a','b',q.sourceId];
+  assert.equal(grammarDeck(ids,[],{},[wrong],'a')[0],q.sourceId);
+  assert.equal(grammarDeck(ids,[],{[q.sourceId]:{at:12,known:true}},[wrong],'a')[0],'a');
+  assert.deepEqual(grammarDeck(['a','b'],[],{b:{at:9,known:false}},[wrong],'a'),['b','a']);
 });

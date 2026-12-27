@@ -1,3 +1,4 @@
+import {DeviceSettings,useDayBackups} from './components/DeviceSettings';
 import {watchVideos} from './utils/videoSync';
 import { hasUnsavedProgress } from './utils/progressSync';
 import { useEffect, lazy, Suspense, useMemo, useState } from 'react';
@@ -48,7 +49,7 @@ export default function App() {
     addCustomVocab,
     importOfficialTopikWords,
     deleteVocabCard,
-    completeGrammar,
+    completeGrammar,rateGrammar,
     setLearningGoals,
     awardActivityXp,
   } = useLearningStore();
@@ -69,9 +70,10 @@ export default function App() {
   // 内容编辑也触发同步，计时器按分钟触发，避免每秒重置防抖。
   const [practiceVersion, setPracticeVersion] = useState(0);
   const syncVersion = useMemo(() => ({}), [
-    practiceVersion, vocabCards, notes, chatMessages, dailyPlan, stats.xp, stats.todayReviewed,
+    stats.grammarRatings, practiceVersion, vocabCards, notes, chatMessages, dailyPlan, stats.xp, stats.todayReviewed,
     stats.masteredGrammarIds, stats.readGrammarIds, stats.dailyXpGoal, stats.dailyMinutesGoal, stats.lastStudyDate, Math.floor(todayCheckinSeconds / 60),
   ]);
+  const backupError=useDayBackups(syncVersion);
   useEffect(watchVideos,[]);
   const {syncWarning,canDraw} = useAutoSync(syncVersion, mergeCheckins);
 
@@ -83,7 +85,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0 flex flex-col bg-[#F7F8FA] text-slate-900">
+    <div className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0 flex flex-col app-surface text-slate-900">
       <TopBar
         activeTab={activeTab}
         onSelectTab={tab => {
@@ -210,7 +212,12 @@ export default function App() {
         )}
 
         {activeTab === 'grammar' && (
-          <GrammarWorkshopView
+          <GrammarWorkshopView notes={notes} ratings={stats.grammarRatings} onRate={rateGrammar}
+            onNote={(id,title,body)=>{
+              const note=notes.find(n=>n.grammarId===id);
+              if(note) updateNote(note.id,{body});
+              else if(body) createNote(title,body,['语法'],id);
+            }}
             initialGrammarId={dailyGrammarId}
             doneIds={dailyPlan.grammarDoneIds ?? []}
             onRead={completeGrammar}
@@ -252,6 +259,7 @@ export default function App() {
                 <ChartColumn size={18}/>学习统计<ChevronRight className="ml-auto" size={18}/>
               </button>
             </div>
+            <DeviceSettings error={backupError}/>
             <div className="bg-white rounded-2xl border border-slate-200 p-4 text-sm">
               <h2 className="font-semibold mb-1">每日目标</h2>
               <div className="grid grid-cols-2 gap-4 mt-3 text-slate-600">

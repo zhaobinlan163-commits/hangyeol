@@ -615,6 +615,15 @@ export function useLearningStore() {
     setStats(prev => ({ ...prev, readGrammarIds: addUniqueId(prev.readGrammarIds ?? [], id) }));
   }, [setDailyPlan, setStats]);
 
+  const rateGrammar=useCallback((id:string,known:boolean)=>{
+    completeGrammar(id);
+    const at=Date.now();
+    setStats(prev=>({...prev,
+      grammarRatings:{...prev.grammarRatings,[id]:{known,at}},
+      masteredGrammarIds:known ? addUniqueId(prev.masteredGrammarIds,id) : prev.masteredGrammarIds.filter(x=>x!==id),
+    }));
+  },[completeGrammar,setStats]);
+
   const markGrammarPracticed = useCallback((grammarId: string, score: number) => {
     completeGrammar(grammarId);
     const xpGain = score >= 80 ? 25 : 12;
@@ -683,7 +692,7 @@ export function useLearningStore() {
     deleteVocabCard,
     completeGrammar,
     setLearningGoals,
-    markGrammarPracticed,
+    rateGrammar,markGrammarPracticed,
     awardActivityXp,
     appendChatMessage,
     clearChatMessages,

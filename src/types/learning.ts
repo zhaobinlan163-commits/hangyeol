@@ -1,6 +1,7 @@
 export type ActiveTab = 'vocab' | 'profile' | 'grammar' | 'video' | 'notes';
 
 export interface StudyNote {
+  grammarId?:string;
   id: string;
   title: string;
   body: string;
@@ -262,6 +263,7 @@ export interface DailyStats {
   todayPracticeSeconds: number;
   dailyMinutesGoal: number;
   masteredGrammarIds: string[];
+  grammarRatings?:Record<string,{at:number;known:boolean}>;
   readGrammarIds?: string[];
   lastStudyDate: string;
 }

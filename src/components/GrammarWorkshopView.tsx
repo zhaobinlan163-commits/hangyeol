@@ -1,3 +1,7 @@
+import {GrammarCards,LessonNote,type CardProps} from './GrammarCards';
+import {grammarDeck} from '../utils/grammarDeck';
+import {readHistory} from '../utils/practiceHistory';
+import type {DailyStats} from '../types/learning';
 import { useListPreviewCount } from '../hooks/useListPreviewCount';
 import { WordButton } from './WordButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -20,7 +24,8 @@ const GRAMMAR_LEVEL_TABS: Array<{ id: GrammarLevelFilter; label: string }> = [
   ...levels.map(id => ({ id, label: id + '级' })),
 ];
 
-interface GrammarWorkshopViewProps {
+interface GrammarWorkshopViewProps extends CardProps {
+  ratings:DailyStats['grammarRatings'];
   initialGrammarId?: string;
   doneIds: string[];
   onRead: (id: string) => void;
@@ -48,13 +53,14 @@ const ASK_QUICK_PROMPTS = [
 ];
 
 export function GrammarWorkshopView({
-  initialGrammarId, doneIds, onRead, onPlan,
+  initialGrammarId, doneIds, onRead, onPlan,notes,onNote,onRate,ratings,
   reviewedGrammarIds,
   speakKorean,
   isKeyLoading,
   isKeyPlaying,
   onSaveNote,
 }: GrammarWorkshopViewProps) {
+  const [deck,setDeck]=useState<string[]>();
   const [levelFilter, setLevelFilter] = useState<GrammarLevelFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -151,6 +157,7 @@ export function GrammarWorkshopView({
   };
 
 
+  if(deck) return <GrammarCards ids={deck} notes={notes} onNote={onNote} onRate={onRate} speak={speakKorean} close={()=>setDeck(undefined)}/>;
   return (
     <div className="space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -159,9 +166,17 @@ export function GrammarWorkshopView({
             语法复习<span className="hidden sm:inline"> · TOPIK 高频语法点</span>
           </h1>
         </div>
+        <div className="flex gap-3 items-center justify-between">
+        <button disabled={!filteredLessons.length} className="text-sm bg-blue-700 text-white px-5 py-2.5 rounded-xl disabled:opacity-50"
+          onClick={()=>{
+            let history:ReturnType<typeof readHistory>=[];
+            try{history=readHistory();}catch{ /* Keep grammar usable even if history cannot be read. */ }
+            setDeck(grammarDeck(filteredLessons.map(g=>g.id),reviewedGrammarIds,ratings,history,selectedId));
+            window.scrollTo(0,0);
+          }}>闪卡</button>
         <p className="text-xs font-medium text-slate-600 tabular-nums shrink-0">
           已复习 {reviewedGrammarIds.length} / {ALL_GRAMMAR_LESSONS.length}
-        </p>
+        </p></div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
@@ -367,6 +382,7 @@ export function GrammarWorkshopView({
               </div>
             </div>
 
+            <LessonNote id={activeLesson.id} notes={notes} onNote={onNote}/>
             {/* Nuance Tip */}
             <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
               <p className="text-xs font-semibold text-slate-700">相似辨析</p>
@@ -433,21 +449,7 @@ export function GrammarWorkshopView({
                   <HelpCircle className="w-4 h-4 text-blue-700" aria-hidden="true" />
                   问 AI
                 </h3>
-                {onSaveNote && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onSaveNote(
-                        `${activeLesson.pattern} · ${activeLesson.titleZh}`,
-                        `${activeLesson.summary}\n\n我的笔记：\n`
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
-                  >
-                    <NotebookPen className="w-3.5 h-3.5" aria-hidden="true" />
-                    记到笔记本
-                  </button>
-                )}
+
               </div>
 
               <div className="flex flex-wrap gap-1.5">

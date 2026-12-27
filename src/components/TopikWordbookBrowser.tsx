@@ -1,3 +1,4 @@
+import { matchesWord } from '../services/wordbook';
 import { WordButton } from './WordButton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -123,7 +124,17 @@ export function TopikWordbookBrowser({
         `/api/topik/words?${params.toString()}`,
         { signal },
         '加载官方 TOPIK 词书失败'
-      );
+      ).catch(async err=>{
+        if(signal.aborted || navigator.onLine) throw err;
+        const book=await safeFetchJson<(OfficialTopikWord & {bookIndex:number})[]>('/api/topik/offline-book',{signal},'请联网下载词书');
+        const q=debouncedQuery.toLowerCase();
+        const matches=book.filter(w=>(selectedLevel==='all'||w.level===selectedLevel) &&
+          (!officialOnly||w.isOfficialTopik) && (!pos||pos===w.pos) && (!phrases||w.collocation) &&
+          matchesWord(w,q)).sort((a,b)=>a.bookIndex-b.bookIndex);
+        const totalPages=Math.max(1,Math.ceil(matches.length/PAGE_SIZE));
+        const start=(Math.min(page,totalPages)-1)*PAGE_SIZE;
+        return {items:matches.slice(start,start+PAGE_SIZE),total:matches.length,totalPages};
+      });
       if (signal.aborted) return;
       setItems(data.items || []);
       setTotalMatches(data.total || 0);

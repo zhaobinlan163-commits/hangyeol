@@ -6,6 +6,7 @@ import { dailyDrawRequest, missingDailyWords, wordQueues, GROUP_SIZE } from '../
 ﻿import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ClipboardList,
   BookOpen,
   CheckCircle2,
   Check,
@@ -443,8 +444,7 @@ export function VocabGardenView({
         </div>
 
         {subView === 'garden' && (
-          <div className="flex gap-3 text-xs font-semibold text-blue-700">
-          <button type="button" data-testid="open-practice" className="max-sm:min-h-11 max-sm:px-2 max-sm:bg-blue-50 max-sm:rounded-xl max-sm:text-sm" onClick={() => setSubView('practice')}>练习 →</button>
+          <div className="hidden sm:flex gap-3 text-xs font-semibold text-blue-700">
           <button
             type="button"
             onClick={() => setSubView('official_book')}
@@ -571,7 +571,7 @@ export function VocabGardenView({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 md:flex md:items-center md:gap-2">
+            <div className="grid grid-cols-3 gap-2 md:flex md:items-center">
               <button type="button" data-testid="launch-stage-learn" disabled={!remaining}
                 onClick={startLearning}
                 className="rounded-xl bg-blue-700 text-white py-4 font-semibold md:border md:border-transparent md:flex md:items-center md:gap-3 md:rounded-lg md:text-sm md:px-5 md:py-2.5 hover:bg-blue-800 disabled:opacity-60">
@@ -589,6 +589,11 @@ export function VocabGardenView({
                 <span className="block mt-1 md:mt-0 text-xs font-normal">
                   {queues.due.length ? '待复习 '+queues.flash.length+' 词' : queues.flash.length ? '再练一轮' : '暂无复习'}
                 </span>
+              </button>
+              <button type="button" data-testid="open-practice" onClick={() => setSubView('practice')}
+                className="rounded-xl bg-blue-50 text-blue-800 border border-blue-100 py-4 font-semibold md:flex md:items-center md:gap-3 md:rounded-lg md:text-sm md:px-5 md:py-2.5 hover:bg-blue-100">
+                <span className="inline-flex items-center gap-2"><ClipboardList className="hidden md:block" size={16}/>练习</span>
+                <span className="block mt-1 md:mt-0 text-xs font-normal">专项测试</span>
               </button>
             </div>
           </section>

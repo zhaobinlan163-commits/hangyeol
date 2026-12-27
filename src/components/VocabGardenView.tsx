@@ -44,7 +44,8 @@ import {
   computeGardenSummary,
   countByTopikLevel,
 } from '../utils/srs';
-import { DailyVocabSession } from './DailyVocabSession';
+import { SESSION_KEY, REVIEW_SESSION_KEY } from '../utils/progressSync';
+import { DailyVocabSession, type SessionCursor } from './DailyVocabSession';
 import { GrowthStageIcon } from './GrowthStageIcon';
 import { KoreanReadButton } from './KoreanReadButton';
 import { TopikWordbookBrowser } from './TopikWordbookBrowser';
@@ -116,8 +117,8 @@ interface VocabGardenViewProps {
     cardId: string,
     outcome: EbbinghausOutcome,
     stage: DailyVocabStage,
-    manual?: boolean
-  ) => void;
+    manual?: boolean, mastered?:boolean
+  ) => ()=>boolean;
   onRecordReview: (cardId: string, isCorrect: boolean, isPlanting?: boolean) => void;
   onUpdateMem: (cardId: string, mem: string) => void;
   onAddCustomVocab: (input: {
@@ -198,7 +199,11 @@ export function VocabGardenView({
   const [activeSession, setActiveSession] = useState<{
     stage: Exclude<DailyVocabStage,'review'>;
     queue: VocabCard[];
+    resume?:SessionCursor;
+    storageKey?:string;
   } | null>(null);
+  const [undo,setUndo]=useState<(()=>void)|undefined>();
+  const [sessionKey,setSessionKey]=useState(0);
 
   // Custom word form state
   const [showAddForm, setShowAddForm] = useState(false);
@@ -272,7 +277,23 @@ export function VocabGardenView({
     return ()=>{window.clearTimeout(timer);controller.abort();};
   },[cards,canDraw,missing,dateKey,targetLevel,dailyCount,activeSession,retry,onApplyDailyDrawnWords]);
 
+  function readSession(storageKey:string){
+    if(activeSession) return null;
+    try {
+      const {cursor,dateKey:day,versions}=JSON.parse(localStorage.getItem(storageKey)??'null')??{};
+      if(day!==dateKey || !cursor || !['learn','flashcard','check'].includes(cursor.stage)) return null;
+      const c:SessionCursor=cursor;
+      if(!c.queueIds.length || !c.learnState.pendingIds || !c.skipped || !c.forgottenIds) return null;
+      const queue=c.queueIds.map(id=>cardById.get(id)!);
+      if(queue.some((card,i)=>!card || JSON.stringify(versions[i])!==JSON.stringify(
+        [card.lastReviewedAt,card.correctCount,card.wrongCount,card.stage]))) return null;
+      return {stage:c.stage,queue,resume:c,storageKey};
+    } catch { return null; }
+  }
+  const [savedSession,savedReview]=useMemo(()=>[readSession(SESSION_KEY),readSession(REVIEW_SESSION_KEY)],
+    [activeSession,dateKey,cardById]);
   const startLearning=()=>{
+    if(savedSession){setActiveSession(savedSession);return;}
     if(queues.relearn.length) setActiveSession({stage:'learn',queue:queues.relearn.slice(0,GROUP_SIZE)});
     else if(queues.check.length) setActiveSession({stage:'check',queue:queues.check.slice(0,GROUP_SIZE)});
     else if(queues.fresh.length) setActiveSession({stage:'learn',queue:queues.fresh.slice(0,GROUP_SIZE)});
@@ -285,10 +306,11 @@ export function VocabGardenView({
     if(autoLaunchTrigger>0 && handledLaunch.current!==autoLaunchTrigger){
       handledLaunch.current=autoLaunchTrigger;
       setSubView('garden');
-      if(queues.flash.length) setActiveSession({stage:'flashcard',queue:queues.flash});
+      if(savedReview) setActiveSession(savedReview);
+      else if(queues.flash.length) setActiveSession({stage:'flashcard',queue:queues.flash});
       else if(queues.relearn.length) setActiveSession({stage:'learn',queue:queues.relearn.slice(0,GROUP_SIZE)});
     }
-  },[autoLaunchTrigger,queues]);
+  },[autoLaunchTrigger,queues,savedReview]);
 
   const scopedByTopikCards = useMemo(() => {
     if (topikFilter === 'all') return cards;
@@ -382,20 +404,30 @@ export function VocabGardenView({
   }
 
   if (activeSession) {
+    const storageKey=activeSession.storageKey??(activeSession.stage==='flashcard'?REVIEW_SESSION_KEY:SESSION_KEY);
     return (
       <DailyVocabSession
-        key={activeSession.stage}
+        key={activeSession.stage+sessionKey}
+        storageKey={storageKey} dateKey={dateKey} resume={activeSession.resume} undo={undo}
         stage={activeSession.stage}
-        onContinue={remaining ? startLearning : undefined}
+        onContinue={remaining ? ()=>{setSessionKey(k=>k+1);startLearning();} : undefined}
         initialQueue={activeSession.queue}
         allCards={cards}
         speakKorean={speakKorean}
         isKeyPlaying={isKeyPlaying}
         isKeyLoading={isKeyLoading}
-        onRecordOutcome={(id,result,phase)=>onRecordEbbinghausOutcome(id,result,phase,
-          phase==='flashcard' && !dailyPlan.stage2ReviewedIds.includes(id) && !dailyPlan.stage1ConfirmedIds.includes(id))}
-        onExit={() => setActiveSession(null)}
-        onSwitchStage={(stage,queue)=>setActiveSession({stage,queue})}
+        onRecordOutcome={(id,result,phase,before,mastered)=>{
+          const revert=onRecordEbbinghausOutcome(id,result,phase,
+            phase==='flashcard' && !dailyPlan.stage2ReviewedIds.includes(id) && !dailyPlan.stage1ConfirmedIds.includes(id),mastered);
+          setUndo(()=>()=>{
+            setUndo(undefined);
+            if(!revert()) return;
+            setSessionKey(k=>k+1);
+            setActiveSession({...activeSession,resume:before});
+          });
+        }}
+        onExit={()=>{setUndo(undefined);setActiveSession(null);}}
+        onSwitchStage={(stage,queue)=>{setSessionKey(k=>k+1);setActiveSession({stage,queue,storageKey});}}
         autoSpeak={autoSpeak}
         onToggleAutoSpeak={() => {
           const next = !autoSpeak;
@@ -578,22 +610,22 @@ export function VocabGardenView({
             </div>
 
             <div className="grid grid-cols-3 gap-2 md:flex md:items-center">
-              <button type="button" data-testid="launch-stage-learn" disabled={!remaining}
+              <button type="button" data-testid="launch-stage-learn" disabled={!remaining && !savedSession}
                 onClick={startLearning}
                 className="rounded-xl bg-blue-700 text-white py-4 font-semibold md:border md:border-transparent md:flex md:items-center md:gap-3 md:rounded-lg md:text-sm md:px-5 md:py-2.5 hover:bg-blue-800 disabled:opacity-60">
                 <span className="inline-flex items-center gap-2"><BookOpen className="hidden md:block" size={16}/>学习</span>
                 <span className="block mt-1 md:mt-0 text-xs font-normal text-blue-100">
-                  {queues.relearn.length ? '重学 '+queues.relearn.length+' 词'
+                  {savedSession ? '继续学习' : queues.relearn.length ? '重学 '+queues.relearn.length+' 词'
                     : queues.check.length ? '巩固 '+queues.check.length+' 词'
                     : queues.fresh.length ? '待学 '+queues.fresh.length+' 词' : drawError?'暂无新词':!canDraw?'等待同步':missing ? '准备中' : '已完成'}
                 </span>
               </button>
-              <button type="button" data-testid="launch-stage-review" disabled={!queues.flash.length}
-                onClick={()=>setActiveSession({stage:'flashcard',queue:queues.flash})}
+              <button type="button" data-testid="launch-stage-review" disabled={!queues.flash.length && !savedReview}
+                onClick={()=>setActiveSession(savedReview??{stage:'flashcard',queue:queues.flash})}
                 className="rounded-xl bg-blue-50 text-blue-800 border border-blue-100 py-4 font-semibold md:flex md:items-center md:gap-3 md:rounded-lg md:text-sm md:px-5 md:py-2.5 hover:bg-blue-100 disabled:opacity-60">
                 <span className="inline-flex items-center gap-2"><Layers className="hidden md:block" size={16}/>复习</span>
                 <span className="block mt-1 md:mt-0 text-xs font-normal">
-                  {queues.due.length ? '待复习 '+queues.flash.length+' 词' : queues.flash.length ? '再练一轮' : '暂无复习'}
+                  {savedReview ? '继续复习' : queues.due.length ? '待复习 '+queues.flash.length+' 词' : queues.flash.length ? '再练一轮' : '暂无复习'}
                 </span>
               </button>
               <button type="button" data-testid="open-practice" onClick={() => setSubView('practice')}

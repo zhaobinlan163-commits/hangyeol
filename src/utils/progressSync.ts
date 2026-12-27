@@ -17,6 +17,9 @@ export const PROGRESS_KEYS = [
 
 export const PROGRESS_CODE_KEY = 'hangyeol_progress_code_v1';
 // Device-only opt-in: restoring another device must not enable paid requests.
+// Device-local cursor only. The authoritative answers live in the synced cards.
+export const SESSION_KEY = 'hangyeol_session_v1';
+export const REVIEW_SESSION_KEY = 'hangyeol_review_session_v1';
 export const VIDEO_FOLLOW_KEY = 'hangyeol_video_follow_v1';
 export const VIDEO_PREFETCH_KEY = 'hangyeol_video_prefetch_v1';
 export const AUTOSYNC_KEY = 'hangyeol_autosync_v1';

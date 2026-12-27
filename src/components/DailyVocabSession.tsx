@@ -39,14 +39,26 @@ import { KoreanReadButton } from './KoreanReadButton';
 type FlashcardDirection = 'kr_to_zh' | 'zh_to_kr' | 'audio_only';
 type ActiveQuizType = 'choice' | 'tiles' | 'typing' | 'flashcard_self';
 
+export interface SessionCursor {
+  stage:Exclude<DailyVocabStage,'review'>;
+  queueIds:string[]; currentIdx:number; learnState:LearnConfirmationState;
+  learnPhase:'study'|'confirm'; checkPhase:'select'|'type'; flashDirection:FlashcardDirection;
+  forgottenIds:string[]; skipped:string[]; totalAttempts:number; correctAttempts:number;
+  feedback:{status:EbbinghausOutcome}|null;
+}
 interface DailyVocabSessionProps {
+  storageKey:string;
+  resume?:SessionCursor;
+  undo?:()=>void;
+  dateKey:string;
+
   stage: Exclude<DailyVocabStage,'review'>;
   initialQueue: VocabCard[];
   allCards: VocabCard[];
   speakKorean: (text: string, opts?: { slow?: boolean }) => Promise<void>;
   isKeyPlaying: (text: string, slow?: boolean) => boolean;
   isKeyLoading: (text: string, slow?: boolean) => boolean;
-  onRecordOutcome: (cardId: string, outcome: EbbinghausOutcome, stage: DailyVocabStage) => void;
+  onRecordOutcome: (cardId: string, outcome: EbbinghausOutcome, stage: DailyVocabStage, before:SessionCursor, mastered:boolean) => void;
   onExit: () => void;
   onSwitchStage: (nextStage: 'learn'|'check', customQueue: VocabCard[]) => void;
   onContinue?:()=>void;
@@ -61,7 +73,7 @@ export function DailyVocabSession({
   speakKorean,
   isKeyPlaying,
   isKeyLoading,
-  onRecordOutcome,
+  onRecordOutcome, resume, undo, dateKey,storageKey,
   onExit,
   onSwitchStage,
   onContinue,
@@ -79,22 +91,22 @@ export function DailyVocabSession({
 
   // Stage 1 (初学) uses mastery confirmation re-queue state
   const [learnState, setLearnState] = useState<LearnConfirmationState>(() =>
-    createLearnConfirmationState(initialQueue.map((c) => c.id))
+    resume?.learnState ?? createLearnConfirmationState(initialQueue.map((c) => c.id))
   );
   // Phase inside Stage 1: 'study' (flashcard preview) -> 'confirm' (active confirmation quiz)
-  const [learnPhase, setLearnPhase] = useState<'study' | 'confirm'>('study');
+  const [learnPhase, setLearnPhase] = useState<'study' | 'confirm'>(resume?.learnPhase??'study');
 
   // Stage 2 / Stage 3 / Flashcard queue
-  const [queueIds, setQueueIds] = useState<string[]>(() => initialQueue.map((c) => c.id));
-  const [currentIdx, setCurrentIdx] = useState(0);
+  const [queueIds, setQueueIds] = useState<string[]>(() => resume?.queueIds??initialQueue.map((c) => c.id));
+  const [currentIdx, setCurrentIdx] = useState(resume?.currentIdx??0);
 
   // 巩固阶段分两轮：先选词，再打字（打字轮可跳过）
-  const [checkPhase, setCheckPhase] = useState<'select' | 'type'>('select');
+  const [checkPhase, setCheckPhase] = useState<'select' | 'type'>(resume?.checkPhase??'select');
 
   // Flashcard / Quick-Draw Card interactive state
   const touchStart=useRef<{x:number;y:number;id:string}|null>(null);
   const [isFlipped, setIsFlipped] = useState(false);
-  const [flashDirection, setFlashDirection] = useState<FlashcardDirection>('kr_to_zh');
+  const [flashDirection, setFlashDirection] = useState<FlashcardDirection>(resume?.flashDirection??'kr_to_zh');
 
   // Active quiz state
   const [selectedTiles, setSelectedTiles] = useState<SyllableTile[]>([]);
@@ -102,33 +114,28 @@ export function DailyVocabSession({
   const [typingError, setTypingError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     status: 'remembered' | 'vague' | 'forgotten';
-  } | null>(null);
+  } | null>(resume?.feedback??null);
 
   // Session summary tracking
-  const [forgottenIds, setForgottenIds] = useState<string[]>([]);
-  const [totalAttempts, setTotalAttempts] = useState(0);
-  const [correctAttempts, setCorrectAttempts] = useState(0);
+  const [forgottenIds, setForgottenIds] = useState<string[]>(resume?.forgottenIds??[]);
+  const [totalAttempts, setTotalAttempts] = useState(resume?.totalAttempts??0);
+  const [correctAttempts, setCorrectAttempts] = useState(resume?.correctAttempts??0);
   const [sessionDone, setSessionDone] = useState(false);
 
-  // Reset cleanly whenever stage or initialQueue changes
-  useEffect(() => {
-    window.scrollTo(0,0);
-    const ids = initialQueue.map((c) => c.id);
-    setLearnState(createLearnConfirmationState(ids));
-    setLearnPhase('study');
-    setQueueIds(ids);
-    setCurrentIdx(0);
-    setIsFlipped(false);
-    setSelectedTiles([]);
-    setTypingInput('');
-    setTypingError(null);
-    setFeedback(null);
-    setForgottenIds([]);
-    setTotalAttempts(0);
-    setCorrectAttempts(0);
-    setSessionDone(false);
-    setCheckPhase('select');
-  }, [stage, initialQueue]);
+  const [skipped,setSkipped]=useState<string[]>(resume?.skipped??[]);
+  useEffect(()=>{window.scrollTo(0,0);},[]);
+  const cursor:SessionCursor={stage,queueIds,currentIdx,learnState,learnPhase,checkPhase,flashDirection,
+    forgottenIds,skipped,totalAttempts,correctAttempts,feedback};
+  const saved=JSON.stringify({dateKey,cursor,versions:queueIds.map(id=>{
+    const c=cardMap.get(id);
+    return [c?.lastReviewedAt,c?.correctCount,c?.wrongCount,c?.stage];
+  })});
+  useEffect(()=>{
+    try {
+      if(sessionDone) localStorage.removeItem(storageKey);
+      else localStorage.setItem(storageKey,saved);
+    } catch { /* Storage unavailable: the active session remains usable. */ }
+  },[saved,sessionDone,storageKey]);
 
   const activeCardId =
     stage === 'learn' ? learnState.pendingIds[0] ?? null : queueIds[currentIdx] ?? null;
@@ -254,12 +261,13 @@ export function DailyVocabSession({
     resetCardInputs();
   };
 
-  const submitOutcome = (outcome: EbbinghausOutcome) => {
+  const submitOutcome = (outcome: EbbinghausOutcome,mastered=false) => {
     if (!activeCard || feedback) return;
 
     // Relearning a previously reviewed word must not earn a new-word confirmation.
     const phase=stage==='learn' && !isPendingLearn(activeCard) ? 'review' : stage;
-    onRecordOutcome(activeCard.id, outcome, phase);
+    onRecordOutcome(activeCard.id, outcome, phase,cursor,mastered);
+    if(mastered) setSkipped(ids=>[...ids,activeCard.id]);
     setTotalAttempts((t) => t + 1);
 
     if (outcome === 'remembered') {
@@ -282,7 +290,9 @@ export function DailyVocabSession({
       resetCardInputs();
       setLearnPhase('study');
       if (nextState.pendingIds.length === 0) {
-        onSwitchStage('check',initialQueue.map(c=>cardMap.get(c.id) ?? c));
+        const check=initialQueue.filter(c=>!skipped.includes(c.id)).map(c=>cardMap.get(c.id)??c);
+        if(check.length) onSwitchStage('check',check);
+        else setSessionDone(true);
       }
       return;
     }
@@ -710,6 +720,9 @@ export function DailyVocabSession({
 
           </div>
           <div className="flex items-center gap-1.5 shrink-0 justify-end">
+            {undo && <button type="button" aria-label="撤销" title="撤销" onClick={undo} className="p-2 text-blue-700"><RotateCcw size={17}/></button>}
+            {!feedback && !sessionDone && activeCard && stage==='learn' && learnPhase==='study' &&
+              <button type="button" onClick={()=>submitOutcome('remembered',true)} className="bg-emerald-50 text-emerald-800 rounded-lg px-2 py-2 text-xs" title="标记掌握">熟词</button>}
             {onToggleAutoSpeak && (
               <button
                 type="button"

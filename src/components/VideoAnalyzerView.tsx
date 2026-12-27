@@ -2,6 +2,7 @@ import {VIDEO_FOLLOW_KEY} from '../utils/progressSync';
 import {requestAnalysis,useVideoPrefetch} from '../hooks/useVideoPrefetch';
 import {syncVideos, syncVideo, videoStatus} from '../utils/videoSync';
 import { recentAnalysis, savedSentences, selectStoredCue, analysisKey, analyzeOnce, cachedAnalysis, cueAt, lastTrack, saveTrack, listVideos, readTrack, readPosition, savePosition, trackId, type LibraryItem, type VideoTrack } from '../utils/videoStudy';
+import { useSentencePlayback } from '../hooks/useSentencePlayback';
 import { useYoutubeClock } from '../hooks/useYoutubeClock';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -125,6 +126,10 @@ export function VideoAnalyzerView({
   const activeTitle = externalVideo ? externalVideo.title : activeLesson.title;
 
   const player = useYoutubeClock(externalVideo?.videoId,setCurrentTimeSec,startAt);
+  const listen=useSentencePlayback(activeCues,currentTimeSec,externalVideo?.videoId ? player : {
+    playing:isPlaying, seek:setCurrentTimeSec, play:()=>setIsPlaying(true),
+    pause:()=>setIsPlaying(false), rate:()=>playbackRate,
+  });
   const source = externalVideo ? externalVideo.videoId || 'manual' : activeLesson.id;
   const [savedKeys,setSavedKeys]=useState(new Set<IDBValidKey>());
   useEffect(()=>{
@@ -141,7 +146,7 @@ export function VideoAnalyzerView({
   const savedCueIds=useMemo(()=>new Set(activeCues.filter(c=>
     c.preParsed || savedKeys.has(analysisKey(source,c.korean))
   ).map(c=>c.id)),[activeCues,source,savedKeys]);
-  const matched = cueAt(activeCues,currentTimeSec);
+  const matched = cueAt(activeCues,listen.heldTime??currentTimeSec);
   const highlightedId = externalVideo?.videoId && !player.failed ? matched?.id : activeCueId;
 
   const anchor=highlightedId ?? (currentTimeSec===0 ? activeCueId : '');
@@ -273,15 +278,15 @@ export function VideoAnalyzerView({
   // Simulated synchronized playback for curated Seoul video lessons
   useEffect(() => {
     if (!isPlaying || externalVideo?.videoId) return;
-    const stepMs = playbackRate === 0.75 ? 1333 : 1000;
+    const stepMs = 100;
     const timer = window.setInterval(() => {
       setCurrentTimeSec((prev) => {
-        const next = prev + 1;
-        if (next >= duration) {
+        const next = Math.round((prev + playbackRate/10)*1000)/1000;
+        if (next >= duration && prev>=duration-0.045) {
           setIsPlaying(false);
           return 0;
         }
-        return next;
+        return Math.min(next,duration);
       });
     }, stepMs);
     return () => window.clearInterval(timer);
@@ -394,6 +399,7 @@ export function VideoAnalyzerView({
     requestId.current++;
     setIsParsing(false);
     setFollowing(true);
+    listen.reset();
     player.seek(cue.startSec);
     if (externalVideo) {
       void selectStoredCue(externalVideo,cue.id).catch(storageFailed);
@@ -854,7 +860,7 @@ export function VideoAnalyzerView({
           <div ref={toolbar} className="lg:col-span-12 scroll-mt-20 flex items-center justify-between gap-1">
             <button
               type="button"
-              onClick={() => {setWide(false);setPlayerOpen((v) => !v);}}
+              onClick={() => {listen.select('off');setWide(false);setPlayerOpen((v) => !v);}}
               aria-expanded={playerOpen}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg cursor-pointer"
             >
@@ -945,7 +951,7 @@ export function VideoAnalyzerView({
                         min={0}
                         max={duration}
                         value={currentTimeSec}
-                        onChange={(e) => setCurrentTimeSec(Number(e.target.value))}
+                        onChange={(e) => {listen.reset();setCurrentTimeSec(Number(e.target.value));}}
                         className="flex-1 min-w-0 accent-blue-500 cursor-pointer"
                       />
 
@@ -975,6 +981,20 @@ export function VideoAnalyzerView({
                 </div>
               </div>
             )}
+
+            {activeCues.length>0 && !player.failed && <div className="lg:col-span-12 flex flex-wrap gap-1.5 items-center py-2" aria-label="精听">
+              {([['loop','单句循环'],['pause','逐句暂停'],['shadow','跟读']] as const).map(([key,title])=>
+                <button key={key} type="button" aria-pressed={listen.mode===key}
+                  onClick={()=>listen.select(listen.mode===key?'off':key)}
+                  className="rounded-lg bg-slate-100 px-2.5 min-h-10 text-xs text-slate-600 aria-pressed:bg-blue-700 aria-pressed:text-white">{title}</button>)}
+              {listen.mode==='loop' && <select aria-label="循环次数" value={String(listen.limit)}
+                className="min-h-10 bg-blue-50 rounded-lg px-2 text-xs text-blue-800"
+                onChange={e=>listen.changeLimit(Number(e.target.value))}>
+                <option value="2">2 次</option><option value="3">3 次</option><option value="Infinity">∞</option>
+              </select>}
+              {listen.hold!==undefined && <button type="button" onClick={listen.resume}
+                className="rounded-lg px-3 min-h-10 text-xs text-blue-700 bg-blue-50">▶ 继续</button>}
+            </div>}
 
             {/* Interactive Subtitle Track Below Video */}
             <div className="lg:col-span-7 min-w-0 bg-white rounded-xl p-3 sm:p-5 space-y-3">

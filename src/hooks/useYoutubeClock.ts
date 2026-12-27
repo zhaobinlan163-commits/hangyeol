@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
 interface Player {
+  pauseVideo():void;
+  playVideo():void;
+  getPlayerState():number;
+  getPlaybackRate():number;
   getCurrentTime(): number;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   destroy(): void;
@@ -45,8 +49,10 @@ export function useYoutubeClock(videoId:string | undefined, setTime:(seconds:num
   const container = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
   const pending = useRef<number | null>(null);
+  const [playing,setPlaying]=useState(false);
   const [failed,setFailed] = useState(false);
   useEffect(() => {
+    setPlaying(false);
     const element = container.current;
     setFailed(false);
     if (!videoId || !element) return;
@@ -75,9 +81,10 @@ export function useYoutubeClock(videoId:string | undefined, setTime:(seconds:num
           if (pending.current !== null) instance.seekTo(pending.current,true);
           pending.current = null;
           timer = window.setInterval(() => {
+            setPlaying(instance?.getPlayerState()===1);
             const time = instance?.getCurrentTime();
             if (typeof time === 'number' && Number.isFinite(time)) setTime(time);
-          },200);
+          },100);
         },
       }});
     }).catch(unavailable);
@@ -96,5 +103,8 @@ export function useYoutubeClock(videoId:string | undefined, setTime:(seconds:num
     if (player.current) player.current.seekTo(time,true);
     else pending.current = time;
   }
-  return {container,seek,failed};
+  return {container,seek,failed,playing,
+    play:()=>player.current?.playVideo(), pause:()=>player.current?.pauseVideo(),
+    rate:()=>player.current?.getPlaybackRate()||1};
+
 }

@@ -1,0 +1,93 @@
+import {useEffect,useRef,useState} from 'react';
+import type {SubtitleCue} from '../types/learning';
+import {sentenceAt,sentenceAction,type SentenceMode} from '../utils/sentencePlayback';
+
+interface Controls {
+  playing:boolean;
+  seek:(time:number)=>void;
+  play:()=>void;
+  pause:()=>void;
+  rate:()=>number;
+}
+
+export function useSentencePlayback(cues:SubtitleCue[],time:number,controls:Controls){
+  const [mode,setMode]=useState<SentenceMode>('off');
+  const [limit,setLimit]=useState(Infinity);
+  const [hold,setHold]=useState<number>();
+  const current=useRef<ReturnType<typeof sentenceAt>>(undefined);
+  const completed=useRef<ReturnType<typeof sentenceAt>>(undefined);
+  const plays=useRef(1);
+  const last=useRef(time);
+  const seeking=useRef<{target:number;until:number}|undefined>(undefined);
+  const latest=useRef(controls);
+  useEffect(()=>{latest.current=controls;});
+  function reset(){
+    completed.current=undefined;
+    current.current=undefined;
+    seeking.current=undefined;
+    plays.current=1;
+    setHold(undefined);
+  }
+  function select(next:SentenceMode){
+    reset();
+    setMode(next);
+    if(next==='loop'){
+      const cue=sentenceAt(cues,time);
+      if(cue){
+        seeking.current={target:cue.start,until:Date.now()+1500};
+        controls.seek(cue.start);
+        controls.play();
+      }
+    }
+  }
+  useEffect(()=>{reset();setMode('off');},[cues]);
+  useEffect(()=>{
+    if(hold===undefined || !hold) return;
+    const timer=window.setTimeout(()=>{
+      setHold(undefined);
+      if(!document.hidden) latest.current.play();
+    },hold);
+    return ()=>clearTimeout(timer);
+  },[hold]);
+  useEffect(()=>{
+    const prev=last.current;
+    last.current=time;
+    if(mode==='off') return;
+    if(hold!==undefined){
+      if(Math.abs(time-prev)>0.6) reset();
+      else if(controls.playing && time!==prev) setHold(undefined);
+      return;
+    }
+    if(seeking.current!==undefined){
+      if(Math.abs(time-seeking.current.target)>0.5 && Date.now()<seeking.current.until) return;
+      seeking.current=undefined;
+    }
+    else if(time<prev-0.15 || time-prev>0.65) {
+      current.current=undefined;
+      plays.current=1;
+    }
+    const cue=current.current;
+    if(!cue || time<cue.start){
+      const next=sentenceAt(cues,time);
+      if(next?.id!==completed.current?.id){current.current=next;completed.current=undefined;}
+      return;
+    }
+    if(!controls.playing || time<cue.end-0.045) return;
+    current.current=undefined;
+    const action=sentenceAction(mode,plays.current,limit,cue.end-cue.start,controls.rate());
+    if(action==='repeat'){
+      plays.current++;
+      seeking.current={target:cue.start,until:Date.now()+1500};
+      controls.seek(cue.start);
+    }else if(action==='finish'){
+      setMode('off');
+    }else if(action!=='continue'){
+      completed.current=cue;
+      controls.pause();
+      setHold(action==='pause'?0:action);
+    }
+  },[time,mode,controls.playing,cues,limit,hold]);
+  return {mode,limit,hold,reset,select,heldTime:hold!==undefined?completed.current?.start:undefined,
+    changeLimit:(n:number)=>{plays.current=1;setLimit(n);},
+    resume:()=>{setHold(undefined);controls.play();}};
+}

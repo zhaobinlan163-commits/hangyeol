@@ -14,7 +14,7 @@ import type {
   VocabCard,
 } from '../types/learning';
 import { getTodayDateKey } from '../utils/korean';
-import { applyEbbinghausReview, recordSessionAnswer } from '../utils/ebbinghaus';
+import { MAX_EBBINGHAUS_STEP, EBBINGHAUS_STEPS, applyEbbinghausReview, recordSessionAnswer } from '../utils/ebbinghaus';
 import {
   applyReviewResult,
   createVocabFromOfficialTopik,
@@ -388,13 +388,19 @@ export function useLearningStore() {
   );
 
   const recordEbbinghausOutcome = useCallback(
-    (cardId: string, outcome: EbbinghausOutcome, stagePhase: DailyVocabStage, manual = false) => {
+    (cardId: string, outcome: EbbinghausOutcome, stagePhase: DailyVocabStage, manual = false, mastered = false) => {
+      const original = vocabCards.find(c=>c.id===cardId);
+      const before = planForToday(dailyPlan,getTodayDateKey(),vocabCards);
       const now = Date.now();
       const xpGain = outcome === 'remembered' ? 15 : outcome === 'vague' ? 10 : 5;
 
       setVocabCards((prev) =>
         prev.map((card) =>
-          card.id === cardId ? recordSessionAnswer(card, outcome, stagePhase, now, manual) : card
+          card.id !== cardId ? card : mastered ? {
+            ...card,stage:5 as const,ebbinghausStep:MAX_EBBINGHAUS_STEP,
+            lastReviewedAt:now,nextReviewAt:now+EBBINGHAUS_STEPS[MAX_EBBINGHAUS_STEP].intervalMs,
+            lastResult:'remembered' as const,isForgotten:false,correctCount:card.correctCount+1,
+          } : recordSessionAnswer(card, outcome, stagePhase, now, manual)
         )
       );
 
@@ -419,6 +425,10 @@ export function useLearningStore() {
             next.stage3FailedIds = addUniqueId(prev.stage3FailedIds, cardId);
           }
         }
+        if(mastered){
+          next.stage3PassedIds=addUniqueId(prev.stage3PassedIds,cardId);
+          next.stage3FailedIds=prev.stage3FailedIds.filter(id=>id!==cardId);
+        }
         return next;
       });
 
@@ -429,8 +439,19 @@ export function useLearningStore() {
         todayXp: (prev.todayXp || 0) + xpGain,
         lastStudyDate: getTodayDateKey(),
       }));
+      return () => {
+        if(!original || before.dateKey!==getTodayDateKey()) return false;
+        setVocabCards(cards=>cards.map(c=>c.id===cardId ? original : c));
+        setDailyPlan(plan=>({...plan,
+          stage1ConfirmedIds:before.stage1ConfirmedIds,stage1ForgottenIds:before.stage1ForgottenIds,
+          stage2ReviewedIds:before.stage2ReviewedIds,stage3PassedIds:before.stage3PassedIds,
+          stage3FailedIds:before.stage3FailedIds,
+        }));
+        setStats(s=>({...s,xp:s.xp-xpGain,todayXp:(s.todayXp??0)-xpGain,todayReviewed:s.todayReviewed-1}));
+        return true;
+      };
     },
-    []
+    [dailyPlan,vocabCards,setStats,setDailyPlan]
   );
 
   const recordVocabReview = useCallback((cardId: string, isCorrect: boolean, isPlanting = false) => {

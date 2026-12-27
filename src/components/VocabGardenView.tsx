@@ -218,10 +218,15 @@ export function VocabGardenView({
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
 
   const todayDrawnCards = useMemo(() => {
-    return dailyPlan.drawnCardIds
+    return [...new Set([
+      ...(dailyPlan.carryCheckIds ?? []),
+      ...(dailyPlan.carryReviewIds ?? []),
+      ...cards.filter(c=>c.isForgotten).map(c=>c.id),
+      ...dailyPlan.drawnCardIds,
+    ])]
       .map((id) => cardById.get(id))
       .filter((c): c is VocabCard => Boolean(c));
-  }, [dailyPlan.drawnCardIds, cardById]);
+  }, [dailyPlan, cards, cardById]);
 
   const forgottenCards = useMemo(
     () => cards.filter((c) => Boolean(c.isForgotten)),
@@ -923,6 +928,8 @@ export function VocabGardenView({
                                 <span className="text-xs font-semibold text-rose-700">
                                   · 待重学
                                 </span>
+                              ) : dailyPlan.carryCheckIds?.includes(card.id) && !dailyPlan.stage3PassedIds.includes(card.id) ? (
+                                <span className="text-xs font-medium text-blue-700">· 待巩固</span>
                               ) : isConfirmedToday && filter === 'today' ? (
                                 <span className="text-xs font-medium text-emerald-700 inline-flex items-center gap-0.5">
                                   · <CheckCircle2 className="w-3 h-3" aria-hidden="true" /> 已初学确认

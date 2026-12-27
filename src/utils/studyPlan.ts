@@ -47,13 +47,15 @@ export function wordQueues(cards:VocabCard[],plan:DailyVocabPlan){
   const fresh=cards.filter(isPendingLearn).sort((a,b)=>Number(drawn.has(a.id))-Number(drawn.has(b.id)));
   const known=cards.filter(c=>!isPendingLearn(c));
   const relearn=known.filter(c=>c.isForgotten);
-  const confirmed=new Set(plan.stage1ConfirmedIds);
+  const confirmed=new Set([...plan.stage1ConfirmedIds,...(plan.carryCheckIds??[])]);
   const passed=new Set(plan.stage3PassedIds);
   const check=known.filter(c=>!c.isForgotten && confirmed.has(c.id) && !passed.has(c.id));
   const checking=new Set(check.map(c=>c.id));
   const reviewable=known.filter(c=>!c.isForgotten && !checking.has(c.id));
   const reviewed=new Set([...plan.stage1ConfirmedIds,...plan.stage2ReviewedIds,...plan.stage3PassedIds]);
-  const ordered=reviewable.sort((a,b)=>Number(b.lastResult==='vague')-Number(a.lastResult==='vague')
+  const priority=new Map(plan.carryReviewIds?.map((id,i)=>[id,i]));
+  const ordered=reviewable.sort((a,b)=>(priority.get(a.id)??Infinity)-(priority.get(b.id)??Infinity)
+    || Number(b.lastResult==='vague')-Number(a.lastResult==='vague')
     || (a.lastReviewedAt??0)-(b.lastReviewedAt??0));
   const due=ordered.filter(c=>!reviewed.has(c.id));
   const flash=(due.length ? due : ordered).slice(0,plan.dailyCount);

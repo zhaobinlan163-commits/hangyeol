@@ -111,3 +111,25 @@ it('credits one flashcard step without consulting elapsed time, even during extr
   assert.equal(recordSessionAnswer(first,'remembered','flashcard',first.nextReviewAt+1).ebbinghausStep,3);
   assert.equal(recordSessionAnswer(first,'remembered','check',first.nextReviewAt+1).ebbinghausStep,3);
 });
+
+it('keeps unfinished learning, checking and flashcards across multiple midnights',()=>{
+  const known={...SEED_VOCAB_CARDS[0],stage:2 as const,lastReviewedAt:10,isForgotten:false};
+  const fresh={...known,id:'new',stage:0 as const,lastReviewedAt:undefined};
+  const cards=[fresh,{...known,id:'check'},{...known,id:'done',lastReviewedAt:1},
+    {...known,id:'review'},{...known,id:'weak',isForgotten:true}];
+  const before={...plan,drawnCardIds:['new','check','removed'],stage1ConfirmedIds:['check'],stage2ReviewedIds:['done']};
+  const after=planForToday(before,'2026-01-02',cards);
+  assert.deepEqual(after.drawnCardIds,['new']);
+  assert.equal(missingDailyWords(after),4);
+  assert.equal(studyProgress(after).learned,0);
+  assert.deepEqual(after.carryReviewIds,['review']);
+  assert.equal(wordQueues(cards,after).flash[0].id,'review');
+  const later=planForToday(after,'2026-01-05',cards);
+  const q=wordQueues(cards,later);
+  assert.deepEqual(q.fresh,[fresh]);
+  assert.deepEqual(q.check.map(c=>c.id),['check']);
+  assert.deepEqual(q.relearn.map(c=>c.id),['weak']);
+  const finished=planForToday({...later,stage3PassedIds:['check'],stage2ReviewedIds:['review','done']},'2026-01-06',cards);
+  assert.deepEqual(finished.carryCheckIds,[]);
+  assert.deepEqual(finished.carryReviewIds,[]);
+});

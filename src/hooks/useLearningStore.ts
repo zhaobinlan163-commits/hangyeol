@@ -1,6 +1,6 @@
-import { grammarGoal } from '../utils/studyPlan';
+import { grammarGoal, wordQueues } from '../utils/studyPlan';
 import { persistLearning } from '../utils/progressSync';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
   ChatMessage,
   DailyStats,
@@ -96,10 +96,25 @@ export function statsForToday(stats: DailyStats, today: string): DailyStats {
   };
 }
 
-export function planForToday(plan: DailyVocabPlan, today: string): DailyVocabPlan {
-  return plan.dateKey === today ? plan : {
-    ...createDefaultDailyPlan(plan.dailyCount, plan.targetLevel, plan.grammarGoal), dateKey: today,
-  };
+export function planForToday(plan: DailyVocabPlan, today: string, cards: VocabCard[] = []): DailyVocabPlan {
+  if (plan.dateKey === today) return plan;
+  const next = { ...createDefaultDailyPlan(plan.dailyCount, plan.targetLevel, plan.grammarGoal), dateKey: today };
+  if (!cards.length) return next;
+  const { fresh, check, due } = wordQueues(cards, plan);
+  const pending = new Set(fresh.map(c=>c.id));
+  next.drawnCardIds = [...new Set(plan.drawnCardIds.filter(id=>pending.has(id)))];
+  // Recover older unlearned cards even if a previous version reset their plan.
+  const assigned = new Set(next.drawnCardIds);
+  for (const card of fresh) {
+    if (assigned.size >= plan.dailyCount) break;
+    assigned.add(card.id);
+  }
+  next.drawnCardIds = [...assigned];
+  next.carryCheckIds = check.map(c=>c.id);
+  // Carry only unfinished work, never the optional extra round after completion.
+  const previous = new Set(plan.carryReviewIds);
+  next.carryReviewIds = due.filter((c,i)=>i<plan.dailyCount || previous.has(c.id)).map(c=>c.id);
+  return next;
 }
 
 export function createDefaultDailyPlan(
@@ -170,7 +185,7 @@ function loadInitialStats(): DailyStats {
   }
 }
 
-function loadInitialDailyPlan(): DailyVocabPlan {
+function loadInitialDailyPlan(cards: VocabCard[]): DailyVocabPlan {
   const today = getTodayDateKey();
   try {
     const raw = window.localStorage.getItem(DAILY_PLAN_STORAGE_KEY);
@@ -181,11 +196,10 @@ function loadInitialDailyPlan(): DailyVocabPlan {
         ? Math.min(50, Math.max(5, Math.round(parsed.dailyCount)))
         : 15;
     const level: DailyTargetLevel = parsed.targetLevel || 'TOPIK 1级';
-    if (parsed.dateKey !== today) {
-      return createDefaultDailyPlan(count, level, parsed.grammarGoal);
-    }
-    return {
-      dateKey: today,
+    return planForToday({
+      dateKey: parsed.dateKey ?? today,
+      carryCheckIds: Array.isArray(parsed.carryCheckIds) ? parsed.carryCheckIds : [],
+      carryReviewIds: Array.isArray(parsed.carryReviewIds) ? parsed.carryReviewIds : [],
       dailyCount: count,
       targetLevel: level,
       grammarGoal: grammarGoal(parsed.grammarGoal),
@@ -197,7 +211,7 @@ function loadInitialDailyPlan(): DailyVocabPlan {
       stage2ReviewedIds: Array.isArray(parsed.stage2ReviewedIds) ? parsed.stage2ReviewedIds : [],
       stage3PassedIds: Array.isArray(parsed.stage3PassedIds) ? parsed.stage3PassedIds : [],
       stage3FailedIds: Array.isArray(parsed.stage3FailedIds) ? parsed.stage3FailedIds : [],
-    };
+    }, today, cards);
   } catch {
     return createDefaultDailyPlan();
   }
@@ -222,7 +236,9 @@ function addUniqueId(list: string[], id: string): string[] {
 export function useLearningStore() {
   const [vocabCards, setVocabCards] = useState<VocabCard[]>(loadInitialVocab);
   const [stats, updateStats] = useState<DailyStats>(loadInitialStats);
-  const [dailyPlan, updatePlan] = useState<DailyVocabPlan>(loadInitialDailyPlan);
+  const [dailyPlan, updatePlan] = useState<DailyVocabPlan>(()=>loadInitialDailyPlan(vocabCards));
+  const currentCards = useRef(vocabCards);
+  useLayoutEffect(()=>{ currentCards.current=vocabCards; },[vocabCards]);
   // 页面跨午夜或从后台恢复时，第一次操作可能早于下一次计时。
   const setStats = useCallback((change: (prev: DailyStats) => DailyStats) => {
     const today = getTodayDateKey();
@@ -230,7 +246,7 @@ export function useLearningStore() {
   }, []);
   const setDailyPlan = useCallback((change: (prev: DailyVocabPlan) => DailyVocabPlan) => {
     const today = getTodayDateKey();
-    updatePlan(prev => change(planForToday(prev, today)));
+    updatePlan(prev => change(planForToday(prev, today, currentCards.current)));
   }, []);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(loadInitialChat);
   const [checkins, setCheckins] = useState<Record<string, number>>(loadInitialCheckins);
@@ -260,7 +276,7 @@ export function useLearningStore() {
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         const today = getTodayDateKey();
-        updatePlan((prev) => planForToday(prev, today));
+        updatePlan((prev) => planForToday(prev, today, currentCards.current));
         setStats((prev) => ({
           ...prev,
           todayPracticeSeconds: (prev.todayPracticeSeconds || 0) + 1,

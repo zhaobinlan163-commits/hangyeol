@@ -18,8 +18,8 @@ export function snapshot(data: Record<string, unknown>): Snapshot {
     if (!Array.isArray(rows) || rows.some(row => !row || !row.id || typeof row.id !== 'string') ||
         new Set(rows.map(row => row.id)).size !== rows.length) throw Error('记录格式错误');
   }
-  for (const ids of [s.hangyeol_stats_v2?.readGrammarIds, s.hangyeol_daily_plan_v1?.grammarDoneIds]) {
-    if (ids !== undefined && (!Array.isArray(ids) || ids.some(id => typeof id !== 'string'))) throw Error('语法进度格式错误');
+  for (const ids of [s.hangyeol_stats_v2?.readGrammarIds, s.hangyeol_daily_plan_v1?.grammarDoneIds, s.hangyeol_daily_plan_v1?.carryCheckIds, s.hangyeol_daily_plan_v1?.carryReviewIds]) {
+    if (ids !== undefined && (!Array.isArray(ids) || ids.some(id => typeof id !== 'string'))) throw Error('学习进度格式错误');
   }
   if (!s.hangyeol_vocab_v1.every(c => typeof c.korean === 'string' && Number.isInteger(c.stage) && c.stage >= 0 && c.stage <= 5)
       || !Number.isFinite(s.hangyeol_stats_v2?.xp)
@@ -84,6 +84,8 @@ export function reconcile(local: Snapshot, remote: Snapshot, base?: Snapshot, ch
   const plan = { ...(a.dateKey >= b.dateKey ? a : b) };
   plan.grammarGoal = pick('语法目标', a.grammarGoal ?? 2, b.grammarGoal ?? 2, prev?.grammarGoal ?? 2);
   if (a.dateKey === b.dateKey) {
+    plan.carryCheckIds = union(a.carryCheckIds ?? [], b.carryCheckIds ?? []);
+    plan.carryReviewIds = union(a.carryReviewIds ?? [], b.carryReviewIds ?? []);
     plan.grammarDoneIds = union(a.grammarDoneIds ?? [], b.grammarDoneIds ?? []);
     plan.dailyCount = pick('词量', a.dailyCount, b.dailyCount, prev?.dailyCount);
     plan.targetLevel = pick('等级', a.targetLevel, b.targetLevel, prev?.targetLevel);

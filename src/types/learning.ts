@@ -59,6 +59,8 @@ export interface DailyVocabPlan {
   grammarGoal?: number;
   grammarDoneIds?: string[];
   drawnCardIds: string[];
+  carryCheckIds?: string[];
+  carryReviewIds?: string[];
   stage1ConfirmedIds: string[];
   stage1ForgottenIds: string[];
   stage2ReviewedIds: string[];

@@ -142,3 +142,21 @@ it('uses studied material for four of five questions and stays near the plan',()
     assert.equal(questions.filter(q=>scope.grammar.has(q.sourceId)).length,8);
   }
 });
+
+it('prioritizes unresolved mistakes and forgotten cards without losing extension slots',()=>{
+  const pool=words.filter(w=>w.levelNum===1 && /^[가-힣 ]+$/.test(w.korean));
+  const [wrong,forgotten,...others]=pool;
+  const scope={words:new Set(others.slice(0,15).map(w=>w.korean.trim())),
+    grammar:new Set<string>(),grade:1,weak:new Set(['vocab:'+wrong.id]),
+    forgotten:new Set([forgotten.korean.trim()])};
+  for(const topic of ['vocab','spelling','mixed'] as const){
+    const q=buildQuestions(topic,'all',5,words,scope);
+    assert.deepEqual(q.filter(item=>item.kind==='vocab'||item.kind==='spelling').slice(0,2).map(item=>item.sourceId),[wrong.id,forgotten.id]);
+    assert.equal(new Set(q.map(item=>item.sourceId)).size,5);
+  }
+  assert.ok(buildQuestions('vocab',2,5,words,scope).every(item=>item.grade===2));
+  const id=Object.keys(blanks)[0];
+  scope.weak.add('grammar:'+id);
+  for(const topic of ['blank','grammar'] as const)
+    assert.ok(buildQuestions(topic,'all',5,[],scope).some(item=>item.sourceId===id));
+});

@@ -79,7 +79,10 @@ export default function PracticeView({onExit,onSaved,scope}:{scope:StudyScope; o
         words = await response.json();
       }
       if (!controller.signal.aborted) {
-        const questions = buildQuestions(topic,level,count,words,scope);
+        const questions = buildQuestions(topic,level,count,words,{
+          ...scope,
+          weak:new Set(points.filter(p=>!p.mastered).map(p=>p.key)),
+        });
         persist({id:crypto.randomUUID(),topic,level,mode,startedAt:Date.now(),questions,answers:[]});
       }
     } catch {

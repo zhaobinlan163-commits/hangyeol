@@ -92,6 +92,7 @@ export function DailyVocabSession({
   const [checkPhase, setCheckPhase] = useState<'select' | 'type'>('select');
 
   // Flashcard / Quick-Draw Card interactive state
+  const touchStart=useRef<{x:number;y:number;id:string}|null>(null);
   const [isFlipped, setIsFlipped] = useState(false);
   const [flashDirection, setFlashDirection] = useState<FlashcardDirection>('kr_to_zh');
 
@@ -357,6 +358,11 @@ export function DailyVocabSession({
   }[stage];
 
 
+
+  const startConfirm=()=>{
+    setIsFlipped(false);
+    setLearnPhase('confirm');
+  };
   const renderFlashcardBox = (isStage1Intro: boolean) => {
     if (!activeCard) return null;
 
@@ -453,7 +459,27 @@ export function DailyVocabSession({
                 setIsFlipped((v) => !v);
               }
             }}
-            className="p-3 sm:p-8 cursor-pointer select-none min-h-[170px] sm:min-h-[220px] flex flex-col justify-between gap-2 sm:gap-6"
+            onTouchStart={e=>{
+              const t=e.touches[0];
+              touchStart.current=e.touches.length===1 && !feedback &&
+                !(e.target as Element).closest('button,a,input,textarea') &&
+                t.clientX>24 && t.clientX<window.innerWidth-24
+                ? {x:t.clientX,y:t.clientY,id:activeCard.id} : null;
+            }}
+            onTouchCancel={()=>{touchStart.current=null;}}
+            onTouchEnd={e=>{
+              const start=touchStart.current;
+              touchStart.current=null;
+              if(!start || start.id!==activeCard.id || feedback || e.touches.length) return;
+              const t=e.changedTouches[0];
+              const dx=t.clientX-start.x;
+              if(Math.abs(dx)<70 || Math.abs(dx)<2*Math.abs(t.clientY-start.y)) return;
+              if(e.cancelable) e.preventDefault();
+              if(dx<0) submitOutcome('forgotten');
+              else if(isStage1Intro) startConfirm();
+              else submitOutcome('remembered');
+            }}
+            className="touch-pan-y touch-pinch-zoom p-3 sm:p-8 cursor-pointer select-none min-h-[170px] sm:min-h-[220px] flex flex-col justify-between gap-2 sm:gap-6"
           >
             {!isFlipped ? (
               <div className="flex flex-col items-center justify-center text-center py-6 space-y-4">
@@ -620,10 +646,7 @@ export function DailyVocabSession({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsFlipped(false);
-                    setLearnPhase('confirm');
-                  }}
+                  onClick={startConfirm}
                   title="测一下" aria-label="测一下"
                   data-testid="learn-start-confirm-btn"
                   className="flex-1 min-h-12 inline-flex items-center justify-center text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl transition-colors cursor-pointer"

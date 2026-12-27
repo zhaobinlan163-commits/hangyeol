@@ -368,6 +368,7 @@ export function VocabGardenView({
   if (subView === 'practice' && !activeSession) {
     return <Suspense fallback={<p>加载中…</p>}>
       <PracticeView scope={{
+        forgotten:new Set(forgottenCards.map(c=>c.korean.trim())),
         words:new Set(cards.filter(c=>!isPendingLearn(c)).map(c=>c.korean.trim())),
         grammar:new Set([...(stats.readGrammarIds??[]),...stats.masteredGrammarIds,...(dailyPlan.grammarDoneIds??[])]),
         grade:Number(dailyPlan.targetLevel.match(/\d/)?.[0]??1),

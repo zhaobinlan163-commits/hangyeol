@@ -59,6 +59,8 @@ function initials(value: string) {
 
 export type PracticeWord = Pick<OfficialTopikWord,'id'|'korean'|'meaningZh'|'pos'|'levelNum'|'collocation'|'collocationZh'>;
 export interface StudyScope {
+  forgotten?:Set<string>;
+  weak?:Set<string>;
   words:Set<string>;
   grammar:Set<string>;
   grade:number;
@@ -72,12 +74,23 @@ export function buildQuestions(topic: Topic, level: GrammarLevelFilter, count: 5
   const kinds: Kind[] = ['vocab','blank','spelling','grammar'];
 
   const order = Array.from({length:count}, (_,i) => topic === 'mixed' ? kinds[i%4] : topic);
-  const familiarWord=(w:PracticeWord)=>scope?.words.has(w.korean.trim()) ?? false;
-  const familiarGrammar=(g:typeof grammar[number])=>scope?.grammar.has(g.id) ?? false;
+  // analyzePractice returns unresolved errors in descending priority.
+  const ranks=new Map(Array.from(scope?.weak??[],(key,i)=>[key,i] as const));
+  const wordRank=(w:PracticeWord)=>ranks.get('vocab:'+w.id) ??
+    (scope?.forgotten?.has(w.korean.trim()) ? ranks.size : Infinity);
+  const grammarRank=(g:typeof grammar[number])=>ranks.get('grammar:'+g.id) ?? Infinity;
+  const familiarWord=(w:PracticeWord)=>wordRank(w)<Infinity || !!scope?.words.has(w.korean.trim());
+  const familiarGrammar=(g:typeof grammar[number])=>grammarRank(g)<Infinity || !!scope?.grammar.has(g.id);
   if(scope){
     // Keep new material close to the selected learning level.
     pool.sort((a,b)=>Math.abs(a.levelNum-scope.grade)-Math.abs(b.levelNum-scope.grade));
-    grammar.sort((a,b)=>Math.abs(a.grade-scope.grade)-Math.abs(b.grade-scope.grade));
+    // Reserve up to two priority words per five questions. Other slots retain
+    // their normal level-based order and may also contain missed words.
+    const priority=new Set(pool.filter(w=>wordRank(w)<Infinity && (topic!=='spelling'||/^[가-힣 ]+$/.test(w.korean)))
+      .sort((a,b)=>wordRank(a)-wordRank(b)).slice(0,count*2/5));
+    pool.sort((a,b)=>Number(priority.has(b))-Number(priority.has(a)) ||
+      (priority.has(a)?wordRank(a)-wordRank(b):0));
+    grammar.sort((a,b)=>grammarRank(a)-grammarRank(b) || Math.abs(a.grade-scope.grade)-Math.abs(b.grade-scope.grade));
   }
   if(scope && topic==='mixed'){
     let vocabLeft=pool.filter(familiarWord).length;

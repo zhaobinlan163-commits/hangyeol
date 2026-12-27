@@ -366,7 +366,11 @@ export function VocabGardenView({
   // Render Active 3-Stage or Flashcard Session
   if (subView === 'practice' && !activeSession) {
     return <Suspense fallback={<p>加载中…</p>}>
-      <PracticeView onExit={() => setSubView('garden')} onSaved={onPracticeSaved} />
+      <PracticeView scope={{
+        words:new Set(cards.filter(c=>!isPendingLearn(c)).map(c=>c.korean.trim())),
+        grammar:new Set([...(stats.readGrammarIds??[]),...stats.masteredGrammarIds,...(dailyPlan.grammarDoneIds??[])]),
+        grade:Number(dailyPlan.targetLevel.match(/\d/)?.[0]??1),
+      }} onExit={() => setSubView('garden')} onSaved={onPracticeSaved} />
     </Suspense>;
   }
 
@@ -567,12 +571,12 @@ export function VocabGardenView({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 md:flex md:items-center md:gap-2">
               <button type="button" data-testid="launch-stage-learn" disabled={!remaining}
                 onClick={startLearning}
-                className="rounded-xl bg-blue-700 text-white py-4 font-semibold hover:bg-blue-800 disabled:opacity-60">
-                学习
-                <span className="block mt-1 text-xs font-normal text-blue-100">
+                className="rounded-xl bg-blue-700 text-white py-4 font-semibold md:border md:border-transparent md:flex md:items-center md:gap-3 md:rounded-lg md:text-sm md:px-5 md:py-2.5 hover:bg-blue-800 disabled:opacity-60">
+                <span className="inline-flex items-center gap-2"><BookOpen className="hidden md:block" size={16}/>学习</span>
+                <span className="block mt-1 md:mt-0 text-xs font-normal text-blue-100">
                   {queues.relearn.length ? '重学 '+queues.relearn.length+' 词'
                     : queues.check.length ? '巩固 '+queues.check.length+' 词'
                     : queues.fresh.length ? '待学 '+queues.fresh.length+' 词' : drawError?'暂无新词':!canDraw?'等待同步':missing ? '准备中' : '已完成'}
@@ -580,9 +584,9 @@ export function VocabGardenView({
               </button>
               <button type="button" data-testid="launch-stage-review" disabled={!queues.flash.length}
                 onClick={()=>setActiveSession({stage:'flashcard',queue:queues.flash})}
-                className="rounded-xl bg-blue-50 text-blue-800 border border-blue-100 py-4 font-semibold hover:bg-blue-100 disabled:opacity-60">
-                复习
-                <span className="block mt-1 text-xs font-normal">
+                className="rounded-xl bg-blue-50 text-blue-800 border border-blue-100 py-4 font-semibold md:flex md:items-center md:gap-3 md:rounded-lg md:text-sm md:px-5 md:py-2.5 hover:bg-blue-100 disabled:opacity-60">
+                <span className="inline-flex items-center gap-2"><Layers className="hidden md:block" size={16}/>复习</span>
+                <span className="block mt-1 md:mt-0 text-xs font-normal">
                   {queues.due.length ? '待复习 '+queues.flash.length+' 词' : queues.flash.length ? '再练一轮' : '暂无复习'}
                 </span>
               </button>

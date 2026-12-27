@@ -57,33 +57,92 @@ function initials(value: string) {
   return value.replace(/[가-힣]/g, c => letters[Math.floor((c.charCodeAt(0)-44032)/588)]);
 }
 
-export function buildQuestions(topic: Topic, level: GrammarLevelFilter, count: 5 | 10, words: OfficialTopikWord[]) {
+export type PracticeWord = Pick<OfficialTopikWord,'id'|'korean'|'meaningZh'|'pos'|'levelNum'|'collocation'|'collocationZh'>;
+export interface StudyScope {
+  words:Set<string>;
+  grammar:Set<string>;
+  grade:number;
+}
+
+export function buildQuestions(topic: Topic, level: GrammarLevelFilter, count: 5 | 10, words: PracticeWord[], scope?:StudyScope) {
   const grades = lessons.filter(g => level === 'all' || g.grade === level);
   const grammar = shuffle(grades);
   const pool = shuffle(words.filter(w => level === 'all' || w.levelNum === level));
   const used = new Set<string>();
   const kinds: Kind[] = ['vocab','blank','spelling','grammar'];
-  // Reserve cloze items first so an earlier grammar question cannot exhaust them.
+
   const order = Array.from({length:count}, (_,i) => topic === 'mixed' ? kinds[i%4] : topic);
-  const cloze = grammar.filter(g => blanks[g.id]).slice(0,order.filter(kind => kind === 'blank').length);
+  const familiarWord=(w:PracticeWord)=>scope?.words.has(w.korean.trim()) ?? false;
+  const familiarGrammar=(g:typeof grammar[number])=>scope?.grammar.has(g.id) ?? false;
+  if(scope){
+    // Keep new material close to the selected learning level.
+    pool.sort((a,b)=>Math.abs(a.levelNum-scope.grade)-Math.abs(b.levelNum-scope.grade));
+    grammar.sort((a,b)=>Math.abs(a.grade-scope.grade)-Math.abs(b.grade-scope.grade));
+  }
+  if(scope && topic==='mixed'){
+    let vocabLeft=pool.filter(familiarWord).length;
+    let grammarLeft=grammar.filter(familiarGrammar).length;
+    let blanksLeft=grammar.filter(g=>familiarGrammar(g)&&blanks[g.id]).length;
+    const spare:number[]=[];
+    order.forEach((kind,i)=>{
+      if(kind==='vocab'||kind==='spelling'){
+        if(vocabLeft>0) vocabLeft--;
+        else spare.push(i);
+      }else if(grammarLeft>0){
+        if(kind==='blank' && !blanksLeft) order[i]='grammar';
+        else if(kind==='blank') blanksLeft--;
+        grammarLeft--;
+      }else spare.push(i);
+    });
+    while(spare.length>count/5 && (vocabLeft||grammarLeft)){
+      const i=spare.pop()!;
+      if(vocabLeft){order[i]='vocab';vocabLeft--;}
+      else {order[i]='grammar';grammarLeft--;}
+    }
+  }
+  const blankCount=order.filter(k=>k==='blank').length;
+  const grammarCount=order.filter(k=>k==='grammar').length;
+  const wordCount=count-blankCount-grammarCount;
+  const quota=scope?count/5:0;
+  const knownWords=pool.filter(familiarWord).length;
+  const knownGrammar=grammar.filter(familiarGrammar).length;
+  const knownBlanks=grammar.filter(g=>blanks[g.id] && familiarGrammar(g)).length;
+  // Use the extension slots for unavoidable gaps first.
+  const grammarGap=Math.max(0,blankCount-knownBlanks,grammarCount+blankCount-knownGrammar);
+  const wordExtra=Math.min(wordCount,Math.max(wordCount-knownWords,quota-grammarGap));
+  const grammarExtra=Math.max(0,quota-wordExtra);
+  function prioritize<T>(list:T[],known:(t:T)=>boolean,n:number,extra:number){
+    if(!scope) return list;
+    const learned=list.filter(known);
+    const fresh=list.filter(t=>!known(t));
+    const split=Math.max(0,n-extra);
+    return [...learned.slice(0,split),...fresh.slice(0,extra),...learned.slice(split),...fresh.slice(extra)];
+  }
+  const cloze=prioritize(grammar.filter(g=>blanks[g.id]),familiarGrammar,blankCount,
+    Math.min(grammarExtra,Math.max(blankCount-knownBlanks,grammarExtra-grammarCount))).slice(0,blankCount);
+  const reserved=new Set(cloze);
+  const patterns=prioritize(grammar.filter(g=>!reserved.has(g)),familiarGrammar,grammarCount,
+    Math.max(0,grammarExtra-cloze.filter(g=>!familiarGrammar(g)).length));
+  const vocabulary=prioritize(topic==='spelling'?pool.filter(w=>/^[가-힣 ]+$/.test(w.korean)):pool,familiarWord,wordCount,wordExtra);
   return order.map((kind): Question => {
     if (kind === 'vocab' || kind === 'spelling') {
-      const w = pool.find(item => !used.has(item.id) && (kind !== 'spelling' || /^[가-힣 ]+$/.test(item.korean)));
+      const w = vocabulary.find(item => !used.has(item.id) && (kind !== 'spelling' || /^[가-힣 ]+$/.test(item.korean)));
       if (!w) throw Error('词汇不足，请换级别');
       used.add(w.id);
       const choice = kind === 'vocab';
       const answer = choice ? w.meaningZh : w.korean;
       const meanings = new Set(w.meaningZh.split(/[、，,；;／/]/).map(s => s.trim()));
-      const candidates = pool.filter(other => !other.meaningZh.split(/[、，,；;／/]/).some(part => meanings.has(part.trim())));
+      const candidates = choice ? pool.filter(other => !other.meaningZh.split(/[、，,；;／/]/).some(part => meanings.has(part.trim()))) : [];
+      const nearby = scope ? candidates.filter(c=>c.levelNum===w.levelNum) : [];
       return {
         id: kind + ':' + w.id, kind, sourceId:w.id, grade:w.levelNum,
         prompt: choice ? w.korean : w.meaningZh,
         clue: choice ? w.pos : w.pos + ' · ' + initials(w.korean),
-        answer, options: choice ? choices(answer,candidates.map(o => o.meaningZh)) : [],
+        answer, options: choice ? choices(answer,(nearby.length>10 ? nearby : candidates).map(o => o.meaningZh)) : [],
         explanation: [w.korean + ' · ' + w.meaningZh, w.collocation && w.collocation + ' · ' + w.collocationZh].filter(Boolean).join('。'),
       };
     }
-    const g = kind === 'blank' ? cloze.pop() : grammar.find(item => !used.has(item.id) && !cloze.includes(item));
+    const g = kind === 'blank' ? cloze.pop() : patterns.shift();
     if (!g) throw Error('语法题量不足');
     used.add(g.id);
     const base = { id:kind + ':' + g.id, kind, sourceId:g.id, grade:g.grade };
@@ -96,8 +155,9 @@ export function buildQuestions(topic: Topic, level: GrammarLevelFilter, count: 5
     }
     const ex = g.examples[0];
     const others = grades.filter(other => other.id !== g.relatedId && other.relatedId !== g.id);
+    const nearby = scope ? others.filter(o=>o.grade===g.grade) : [];
     return { ...base, prompt: ex.korean, clue: g.titleZh, answer:g.pattern,
-      options:choices(g.pattern,others.map(other => other.pattern)),
+      options:choices(g.pattern,(nearby.length>5 ? nearby : others).map(other => other.pattern)),
       explanation:ex.chinese + '。' + g.summary };
   });
 }

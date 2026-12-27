@@ -1,7 +1,7 @@
 import { WordButton } from './WordButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { levels, type GrammarLevelFilter } from '../data/grammarLibrary';
-import { buildQuestions, score, submitAnswer, topics, type Paper, type Topic } from '../utils/practice';
+import { buildQuestions, score, submitAnswer, topics, type PracticeWord, type StudyScope, type Paper, type Topic } from '../utils/practice';
 import { analyzePractice } from '../utils/practiceReview';
 import { readHistory, savePaper } from '../utils/practiceHistory';
 
@@ -18,7 +18,7 @@ function Feedback({paper,index}: {paper:Paper; index:number}) {
   </div>;
 }
 
-export default function PracticeView({onExit,onSaved}:{onExit:()=>void; onSaved:()=>void}) {
+export default function PracticeView({onExit,onSaved,scope}:{scope:StudyScope; onExit:()=>void; onSaved:()=>void}) {
   const [history,setHistory] = useState(() => {
     try { return readHistory(); } catch { return null; }
   });
@@ -72,15 +72,14 @@ export default function PracticeView({onExit,onSaved}:{onExit:()=>void; onSaved:
     const controller = new AbortController();
     pending.current = controller;
     try {
-      let words: import('../types/learning').OfficialTopikWord[] = [];
+      let words: PracticeWord[] = [];
       if (topic !== 'grammar' && topic !== 'blank') {
-        const params = new URLSearchParams({level:level === 'all' ? 'all' : 'TOPIK ' + level + '级',sample:'practice',pageSize:'60'});
-        const response = await fetch('/api/topik/words?' + params,{signal:controller.signal});
+        const response = await fetch('/api/topik/practice-words',{signal:controller.signal});
         if (!response.ok) throw Error();
-        words = (await response.json()).items;
+        words = await response.json();
       }
       if (!controller.signal.aborted) {
-        const questions = buildQuestions(topic,level,count,words);
+        const questions = buildQuestions(topic,level,count,words,scope);
         persist({id:crypto.randomUUID(),topic,level,mode,startedAt:Date.now(),questions,answers:[]});
       }
     } catch {
@@ -144,7 +143,7 @@ export default function PracticeView({onExit,onSaved}:{onExit:()=>void; onSaved:
           </select>
           {([5,10] as const).map(n=><button key={n} className={chip+' px-4'} aria-pressed={n===count} onClick={()=>setCount(n)}>{n} 题</button>)}
         </div>
-        <p className="text-xs text-slate-500">{mode==='test'?'交卷后显示答案':'提交后显示解析'} · 不改变复习进度</p>
+        <p className="text-xs text-slate-500">{mode==='test'?'交卷后显示答案':'提交后显示解析'} · 已学优先，约两成拓展，题源不足时补题</p>
         <button className={action} onClick={start}>{busy?'出题中…':'开始'}</button>
       </fieldset>
       <button className={chip + ' w-full'} disabled={busy} onClick={()=>setShowReview(true)}>

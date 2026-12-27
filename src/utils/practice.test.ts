@@ -127,3 +127,18 @@ it('compresses large local archives but exports complete portable arrays', () =>
   assert.throws(()=>collectProgress());
   assert.throws(()=>savePaper(sample()));
 });
+
+it('uses studied material for four of five questions and stays near the plan',()=>{
+  const learned=words.filter(w=>w.levelNum===1&&/^[가-힣 ]+$/.test(w.korean)).slice(0,16);
+  const scope={words:new Set(learned.map(w=>w.korean.trim())),grammar:new Set<string>(),grade:1};
+  for(const topic of ['mixed','vocab','spelling'] as const) for(const size of [5,10] as const){
+    const questions=buildQuestions(topic,'all',size,words,scope);
+    assert.equal(questions.filter(q=>learned.some(w=>w.id===q.sourceId)).length,size*.8);
+    assert.ok(questions.every(q=>q.grade===1));
+  }
+  scope.grammar=new Set(Object.keys(blanks).slice(0,12));
+  for(const topic of ['grammar','blank'] as const){
+    const questions=buildQuestions(topic,'all',10,words,scope);
+    assert.equal(questions.filter(q=>scope.grammar.has(q.sourceId)).length,8);
+  }
+});

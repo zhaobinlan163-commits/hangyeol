@@ -295,6 +295,13 @@ app.get('/api/topik/stats', (_req: Request, res: Response) => {
   return res.json(OFFICIAL_TOPIK_STATS);
 });
 
+// Only the fields used by practice. Learning history stays in the browser.
+const practiceWords = OFFICIAL_TOPIK_WORDS.map(({id,korean,meaningZh,pos,levelNum,collocation,collocationZh})=>
+  ({id,korean,meaningZh,pos,levelNum,collocation,collocationZh}));
+app.get('/api/topik/practice-words', (_req,res)=>{
+  res.set('Cache-Control','public, max-age=86400').json(practiceWords);
+});
+
 app.get('/api/topik/words', (req: Request, res: Response) => {
   const level = String(req.query.level || 'all').trim();
   const q = String(req.query.q || '').trim().toLowerCase();

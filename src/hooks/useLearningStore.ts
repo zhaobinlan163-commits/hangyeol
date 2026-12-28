@@ -615,6 +615,10 @@ export function useLearningStore() {
     setStats(prev => ({ ...prev, readGrammarIds: addUniqueId(prev.readGrammarIds ?? [], id) }));
   }, [setDailyPlan, setStats]);
 
+  const setVideoMark=useCallback((id:string,mark:import('../types/learning').VideoMark)=>{
+    setStats(prev=>({...prev,videoMarks:{...prev.videoMarks,[id]:mark}}));
+  },[setStats]);
+
   const rateGrammar=useCallback((id:string,known:boolean)=>{
     completeGrammar(id);
     const at=Date.now();
@@ -692,7 +696,7 @@ export function useLearningStore() {
     deleteVocabCard,
     completeGrammar,
     setLearningGoals,
-    rateGrammar,markGrammarPracticed,
+    setVideoMark,rateGrammar,markGrammarPracticed,
     awardActivityXp,
     appendChatMessage,
     clearChatMessages,

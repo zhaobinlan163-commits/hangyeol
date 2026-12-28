@@ -4,6 +4,7 @@ import type {Hit} from './videoWords';
 export const listening={choice:'听音选义',dictation:'单词听写',sentence:'听句填空',video:'视频原声'} as const;
 export type Listening=keyof typeof listening;
 export function label(q:Question){
+  if(q.videoTitle) return '视频专项';
   if(!q.audio) return;
   if(q.audio.clip) return listening.video;
   return q.kind==='blank'?listening.sentence:q.kind==='spelling'?listening.dictation:listening.choice;

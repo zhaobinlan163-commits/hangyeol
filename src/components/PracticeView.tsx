@@ -21,7 +21,8 @@ function Feedback({paper,index}: {paper:Paper; index:number}) {
   </div>;
 }
 
-export default function PracticeView({onExit,onSaved,scope,speakKorean,stopAudio,isKeyLoading,isKeyPlaying}:{
+export default function PracticeView({initialPaper,onExit,onSaved,scope,speakKorean,stopAudio,isKeyLoading,isKeyPlaying}:{
+  initialPaper?:Paper;
   isKeyLoading:(text:string,slow?:boolean)=>boolean;
   isKeyPlaying:(text:string,slow?:boolean)=>boolean;
   stopAudio:()=>void;speakKorean:(text:string,opts?:{slow?:boolean})=>Promise<void>;scope:StudyScope; onExit:()=>void; onSaved:()=>void}) {
@@ -38,7 +39,7 @@ export default function PracticeView({onExit,onSaved,scope,speakKorean,stopAudio
   const [level,setLevel] = useState<GrammarLevelFilter>('all');
   const [count,setCount] = useState<5|10>(5);
   const [mode,setMode] = useState<Paper['mode']>('practice');
-  const [paper,setPaper] = useState<Paper>();
+  const [paper,setPaper] = useState<Paper|undefined>(initialPaper);
   const [input,setInput] = useState('');
   const [feedback,setFeedback] = useState(false);
   const [busy,setBusy] = useState(false);
@@ -115,7 +116,7 @@ export default function PracticeView({onExit,onSaved,scope,speakKorean,stopAudio
 
   return <section className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-4 space-y-4 text-slate-800 break-words">
     <header className="flex items-center gap-3">
-      <button className={chip} aria-label="返回" onClick={() => paper ? open() : showReview ? setShowReview(false) : onExit()}>←</button>
+      <button className={chip} aria-label="返回" onClick={() => initialPaper ? onExit() : paper ? open() : showReview ? setShowReview(false) : onExit()}>←</button>
       <h2 className="font-bold">{paper ? (label(paper.questions[0])??topics[paper.topic]) + (paper.mode === 'test' ? '测试' : '练习') : showReview ? '错题本' : '练习与测试'}</h2>
       {paper && q && <span className="ml-auto text-sm">{index+1} / {paper.questions.length}</span>}
     </header>
@@ -130,7 +131,7 @@ export default function PracticeView({onExit,onSaved,scope,speakKorean,stopAudio
       {!points.length && <p className="text-sm text-slate-500">暂无错题</p>}
       {points.slice(0,reviewLimit).map(point => <details key={point.key} className="border-t pt-3 text-sm">
         <summary className="cursor-pointer">
-          {point.mastered ? '已掌握' : '待巩固'} · {label(point.question)??topics[point.question.kind]} · {point.question.grade}级 · 错 {point.wrong}/{point.total} 次
+          {point.mastered ? '已掌握' : '待巩固'} · {label(point.question)??topics[point.question.kind]} · {point.question.grade?point.question.grade+'级':'视频'} · 错 {point.wrong}/{point.total} 次
           <span className="block mt-1">{point.question.audio?.text??point.question.prompt}</span>
         </summary>
         <div className="my-2 space-y-1">
@@ -184,7 +185,7 @@ export default function PracticeView({onExit,onSaved,scope,speakKorean,stopAudio
     </>}
     {paper && q && <div key={q.id} className="space-y-4">
       <progress aria-label="进度" className="block w-full h-1.5 accent-blue-700" value={paper.answers.length} max={paper.questions.length}/>
-      <p className="text-xs text-blue-700">TOPIK {q.grade}级 · {label(q)??instructions[q.kind]}</p>
+      <p className="text-xs text-blue-700">{q.videoTitle??('TOPIK '+q.grade+'级')} · {label(q)??instructions[q.kind]}</p>
       {q.audio && <div className="space-y-3">
         {q.audio.clip && <VideoClip clip={q.audio.clip}/>}
         <div className="flex gap-2">
@@ -194,7 +195,7 @@ export default function PracticeView({onExit,onSaved,scope,speakKorean,stopAudio
             onClick={()=>speakKorean(q.audio!.text,{slow:true})}>{isKeyLoading(q.audio.text,true)?'加载中':isKeyPlaying(q.audio.text,true)?'■ 停止':'慢速'}</button>
         </div>
       </div>}
-      {(!q.audio || q.audio.clip || q.kind==='blank') && <p className="text-xl font-bold" lang={q.kind==='spelling'?'zh':'ko'}>{q.prompt}</p>}
+      {(!q.audio || q.audio.clip || q.videoTitle || q.kind==='blank') && <p className="text-xl font-bold" lang={q.kind==='spelling'&&!q.videoTitle?'zh':'ko'}>{q.prompt}</p>}
       <p className="text-sm text-slate-600">{q.clue}</p>
       {feedback ? <>
         <Feedback paper={paper} index={index}/>
@@ -213,7 +214,7 @@ export default function PracticeView({onExit,onSaved,scope,speakKorean,stopAudio
         <strong className="text-2xl">{score(paper).percent}%</strong>　答对 {score(paper).correct} / {paper.questions.length}
       </div>
       {paper.questions.map((item,i)=><details key={item.id} className="text-sm border-t pt-3">
-        <summary className="cursor-pointer">{paper.answers[i].correct?'✓':'✕'} {i+1}. {label(item)??topics[item.kind]} · {item.grade}级 · {item.audio?.text??item.prompt}</summary>
+        <summary className="cursor-pointer">{paper.answers[i].correct?'✓':'✕'} {i+1}. {label(item)??topics[item.kind]} · {item.grade?item.grade+'级':'视频'} · {item.audio?.text??item.prompt}</summary>
         <p className="my-2">{item.clue}</p>
         {item.options.length>0 && <p className="mb-2">{item.options.join(' / ')}</p>}
         <Feedback paper={paper} index={i}/>

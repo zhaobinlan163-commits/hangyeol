@@ -19,6 +19,8 @@ export type Question = {
   options: string[];
   answer: string;
   explanation: string;
+  videoTitle?:string;
+  videoTrack?:string;
   audio?:{text:string;clip?:Clip};
 };
 export type Attempt = {

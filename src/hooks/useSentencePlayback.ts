@@ -11,6 +11,7 @@ interface Controls {
 }
 
 export function useSentencePlayback(cues:SubtitleCue[],time:number,controls:Controls){
+  const [range,setRange]=useState<{a:number;b?:number}>();
   const [mode,setMode]=useState<SentenceMode>('off');
   const [limit,setLimit]=useState(Infinity);
   const [hold,setHold]=useState<number>();
@@ -22,11 +23,25 @@ export function useSentencePlayback(cues:SubtitleCue[],time:number,controls:Cont
   const latest=useRef(controls);
   useEffect(()=>{latest.current=controls;});
   function reset(){
+    setRange(undefined);
     completed.current=undefined;
     current.current=undefined;
     seeking.current=undefined;
     plays.current=1;
     setHold(undefined);
+  }
+  function markRange(){
+    if(range?.b!==undefined){reset();return;}
+    if(!range){
+      select('off');
+      setRange({a:time});
+      return;
+    }
+    if(time-range.a<0.5) return;
+    setRange({a:range.a,b:time});
+    seeking.current={target:range.a,until:Date.now()+1500};
+    controls.seek(range.a);
+    controls.play();
   }
   function select(next:SentenceMode){
     reset();
@@ -52,6 +67,15 @@ export function useSentencePlayback(cues:SubtitleCue[],time:number,controls:Cont
   useEffect(()=>{
     const prev=last.current;
     last.current=time;
+    if(range?.b!==undefined){
+      if(seeking.current && Math.abs(time-range.a)>0.4 && Date.now()<seeking.current.until) return;
+      seeking.current=undefined;
+      if(controls.playing && (time>=range.b-0.045 || time<range.a-0.35)){
+        seeking.current={target:range.a,until:Date.now()+1500};
+        controls.seek(range.a);
+      }
+      return;
+    }
     if(mode==='off') return;
     if(hold!==undefined){
       if(Math.abs(time-prev)>0.6) reset();
@@ -86,8 +110,8 @@ export function useSentencePlayback(cues:SubtitleCue[],time:number,controls:Cont
       controls.pause();
       setHold(action==='pause'?0:action);
     }
-  },[time,mode,controls.playing,cues,limit,hold]);
-  return {mode,limit,hold,reset,select,heldTime:hold!==undefined?completed.current?.start:undefined,
+  },[time,mode,controls.playing,cues,limit,hold,range]);
+  return {range,markRange,mode,manualSeek:()=>{if(!range || range.b!==undefined) reset();},limit,hold,reset,select,heldTime:hold!==undefined?completed.current?.start:undefined,
     changeLimit:(n:number)=>{plays.current=1;setLimit(n);},
     resume:()=>{setHold(undefined);controls.play();}};
 }

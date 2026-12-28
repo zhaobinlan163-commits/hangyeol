@@ -643,10 +643,13 @@ export function VocabGardenView({
             {/* Left Zone: Filterable Vocab List (7 cols) */}
             <section
               aria-label="词汇列表"
-              className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5"
+              className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4"
             >
+              <div className="hidden sm:flex justify-end">
+                <WordButton title="词汇讲义" label="导出讲义" disabled={!filteredCards.length} entries={w=>w.vocabularyEntries(filteredCards)} />
+              </div>
               {/* 手机端：一行筛选摘要 */}
-              <div className="flex items-center justify-between gap-2 sm:hidden">
+              <div className="study-actions flex items-center gap-2 sm:hidden">
                 <button
                   type="button"
                   onClick={() => setFiltersExpanded((v) => !v)}
@@ -654,7 +657,7 @@ export function VocabGardenView({
                   className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                  筛选 · {FILTER_LABELS[filter]}
+                  {FILTER_LABELS[filter]}
                   <ChevronDown
                     className={`w-3.5 h-3.5 transition-transform ${
                       filtersExpanded ? 'rotate-180' : ''
@@ -673,6 +676,7 @@ export function VocabGardenView({
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   添加
                 </button>
+                <WordButton title="词汇讲义" label="导出" disabled={!filteredCards.length} entries={w=>w.vocabularyEntries(filteredCards)} />
               </div>
 
               <div
@@ -882,7 +886,7 @@ export function VocabGardenView({
                 </form>
               )}
 
-              <WordButton title="词汇讲义" label="导出讲义" disabled={!filteredCards.length} entries={w=>w.vocabularyEntries(filteredCards)} />
+
               {/* 词表标题 + 三档折叠 */}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-slate-900">

@@ -46,7 +46,7 @@ export function paperEntries(paper: Paper, answers: boolean): Entry[] {
 export function mistakeEntries(points: ReturnType<typeof analyzePractice>): Entry[] {
   return points.map(({question:q,wrong,total,mastered,lastError}) => ({
     heading:join(topics[q.kind],q.prompt),
-    lines:[join(q.grade+'级',mastered?'已掌握':'待巩固','答错 '+wrong+' / '+total+' 次'),
+    lines:[join(q.grade?q.grade+'级':'视频',mastered?'已掌握':'待巩固','答错 '+wrong+' / '+total+' 次'),
       q.clue,...q.options.map((o,i) => 'ABCD'[i]+'. '+o),
       '最近错答　'+lastError?.response,'正确答案　'+q.answer,q.explanation],
   }));

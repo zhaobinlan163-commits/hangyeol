@@ -1,3 +1,7 @@
+import {VideoTools} from './VideoTools';
+import {markKey,savedLines} from '../utils/videoReview';
+import type {VideoMark} from '../types/learning';
+import {Bookmark} from 'lucide-react';
 import {wordStatus} from '../utils/videoWords';
 import type {VocabCard} from '../types/learning';
 import {VIDEO_FOLLOW_KEY} from '../utils/progressSync';
@@ -29,6 +33,10 @@ import { extractYouTubeId, formatSeconds, parseTranscriptText } from '../utils/k
 import { KoreanReadButton } from './KoreanReadButton';
 
 interface VideoAnalyzerViewProps {
+  marks?:Record<string,VideoMark>;
+  onMark:(id:string,mark:VideoMark)=>void;
+  stopAudio:()=>void;
+  onPracticeSaved:()=>void;
   cards:VocabCard[];
   speakKorean: (text: string, opts?: { slow?: boolean }) => Promise<void>;
   isKeyLoading: (text: string, slow?: boolean) => boolean;
@@ -39,7 +47,7 @@ interface VideoAnalyzerViewProps {
 }
 
 export function VideoAnalyzerView({
-  cards,
+  cards,marks={},onMark,stopAudio,onPracticeSaved,
   speakKorean,
   isKeyLoading,
   isKeyPlaying,
@@ -147,6 +155,34 @@ export function VideoAnalyzerView({
     pause:()=>setIsPlaying(false), rate:()=>playbackRate,
   });
   const source = externalVideo ? externalVideo.videoId || 'manual' : activeLesson.id;
+  const track=externalVideo?trackId(externalVideo):source;
+  const favorites=useMemo(()=>savedLines(track,marks),[track,marks]);
+  function toggleMark(c:SubtitleCue){
+    const key=markKey(track,c);
+    const parsed=c.preParsed??recentAnalysis(analysisKey(source,c.korean));
+    const cue=marks[key]?.cue?undefined:{
+      id:c.id,korean:c.korean,chinese:c.chinese||parsed?.naturalTranslation||'',startSec:c.startSec,endSec:c.endSec
+    };
+    onMark(key,{at:Date.now(),track,title:activeTitle,...(cue?{cue}:{})});
+  }
+  function pauseStudy(){
+    listen.select('off');stopAudio();
+    if(externalVideo?.videoId) player.pause();
+    else setIsPlaying(false);
+  }
+  async function jumpFavorite(c:SubtitleCue){
+    pauseStudy();
+    liveRequest.current=null;
+    setFollowing(true);
+    setActiveCueId(c.id);setCurrentTimeSec(c.startSec);player.seek(c.startSec);
+    const id=++requestId.current;
+    setIsParsing(false);setParseError(null);setParsedResult(null);
+    const data=activeCues.find(item=>item.id===c.id && item.korean===c.korean)?.preParsed??
+      await cachedAnalysis(analysisKey(source,c.korean));
+    if(id!==requestId.current)return;
+    setParsedResult(data??null);setUnparsed(data?'':c.korean);
+    toolbar.current?.scrollIntoView({block:'start'});
+  }
   const [savedKeys,setSavedKeys]=useState(new Set<IDBValidKey>());
   useEffect(()=>{
     let disposed=false;
@@ -415,7 +451,7 @@ export function VideoAnalyzerView({
     requestId.current++;
     setIsParsing(false);
     setFollowing(true);
-    listen.reset();
+    listen.manualSeek();
     player.seek(cue.startSec);
     if (externalVideo) {
       void selectStoredCue(externalVideo,cue.id).catch(storageFailed);
@@ -871,9 +907,9 @@ export function VideoAnalyzerView({
       {/* Main Split Companion Stage: Left Video + Interactive Subtitles (7 cols) / Right Linguistic Inspector (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
         {/* Left Zone: Player & Synced Interactive Transcript */}
-        <section aria-label="视频播放与互动字幕" className={wide?'contents':'lg:col-span-7 min-w-0 space-y-5'}>
+        <section aria-label="视频播放与互动字幕" className={wide?'contents':'lg:col-span-7 min-w-0 space-y-3'}>
           {/* Player Container */}
-          <div ref={toolbar} className="lg:col-span-12 scroll-mt-20 flex items-center justify-between gap-1">
+          <div ref={toolbar} className="study-actions lg:col-span-12 scroll-mt-20 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => {listen.select('off');setWide(false);setPlayerOpen((v) => !v);}}
@@ -967,7 +1003,7 @@ export function VideoAnalyzerView({
                         min={0}
                         max={duration}
                         value={currentTimeSec}
-                        onChange={(e) => {listen.reset();setCurrentTimeSec(Number(e.target.value));}}
+                        onChange={(e) => {listen.manualSeek();setCurrentTimeSec(Number(e.target.value));}}
                         className="flex-1 min-w-0 accent-blue-500 cursor-pointer"
                       />
 
@@ -998,11 +1034,18 @@ export function VideoAnalyzerView({
               </div>
             )}
 
-            {activeCues.length>0 && !player.failed && <div className="lg:col-span-12 flex flex-wrap gap-1.5 items-center py-2" aria-label="精听">
+            {activeCues.length>0 && !player.failed && <div className="lg:col-span-12 grid grid-cols-4 gap-1.5 p-2" aria-label="精听">
               {([['loop','单句循环'],['pause','逐句暂停'],['shadow','跟读']] as const).map(([key,title])=>
                 <button key={key} type="button" aria-pressed={listen.mode===key}
                   onClick={()=>listen.select(listen.mode===key?'off':key)}
-                  className="rounded-lg bg-slate-100 px-2.5 min-h-10 text-xs text-slate-600 aria-pressed:bg-blue-700 aria-pressed:text-white">{title}</button>)}
+                  className="study-tool">{title}</button>)}
+              <button type="button" className="study-tool" aria-pressed={!!listen.range}
+                disabled={!!listen.range && listen.range.b===undefined && currentTimeSec-listen.range.a<0.5}
+                onClick={listen.markRange}>{!listen.range?'AB 循环':listen.range.b===undefined?'设 B 点':'关闭 AB'}</button>
+              {listen.range && <div className="col-span-4 flex items-center justify-between gap-2 text-xs text-blue-700 px-2 py-1">
+                <span>A {formatSeconds(listen.range.a)} · {listen.range.b===undefined?'播放到终点再设 B':'B '+formatSeconds(listen.range.b)}</span>
+                <button type="button" className="p-2" onClick={listen.reset}>取消</button>
+              </div>}
               {listen.mode==='loop' && <select aria-label="循环次数" value={String(listen.limit)}
                 className="min-h-10 bg-blue-50 rounded-lg px-2 text-xs text-blue-800"
                 onChange={e=>listen.changeLimit(Number(e.target.value))}>
@@ -1012,6 +1055,12 @@ export function VideoAnalyzerView({
                 className="rounded-lg px-3 min-h-10 text-xs text-blue-700 bg-blue-50">▶ 继续</button>}
             </div>}
 
+            <div className="lg:col-span-12 px-2 pb-2">
+              <VideoTools key={track} track={track} source={source} videoId={externalVideo?.videoId??''}
+                title={activeTitle} cards={cards} cues={activeCues} saved={favorites} pause={pauseStudy}
+                jump={jumpFavorite} remove={toggleMark} onPracticeSaved={onPracticeSaved} stopAudio={stopAudio}
+                speakKorean={speakKorean} isKeyLoading={isKeyLoading} isKeyPlaying={isKeyPlaying}/>
+            </div>
             {/* Interactive Subtitle Track Below Video */}
             <div className="lg:col-span-7 min-w-0 bg-white rounded-xl p-3 sm:p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -1054,14 +1103,14 @@ export function VideoAnalyzerView({
                       <li
                         key={cue.id}
                         aria-current={isSelected ? 'time' : undefined}
-                        className={`flex items-start justify-between gap-2 px-4 py-3 transition-colors ${
+                        className={`flex items-start justify-between gap-1 px-2 sm:px-4 py-3 transition-colors ${
                           isSelected ? 'bg-blue-100 shadow-[inset_3px_0_0_#2563eb]' : 'bg-white hover:bg-slate-50'
                         }`}
                       >
                         <button
                           type="button"
                           onClick={() => handleSelectCue(cue)}
-                          className="flex-1 min-w-0 text-left flex items-start gap-3 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 rounded"
+                          className="flex-1 min-w-0 text-left flex items-start gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 rounded"
                         >
                           <span className="font-mono-tabular text-xs text-slate-400 pt-0.5 shrink-0">
                             {formatSeconds(cue.startSec)}
@@ -1081,7 +1130,12 @@ export function VideoAnalyzerView({
                             )}
                           </div>
                         </button>
-                        <div className="pt-0.5 shrink-0">
+                        <div className="shrink-0 flex items-center gap-0.5">
+                          <button type="button" aria-label={marks[markKey(track,cue)]?.cue?'取消收藏':'收藏整句'}
+                            aria-pressed={!!marks[markKey(track,cue)]?.cue} onClick={()=>toggleMark(cue)}
+                            className="rounded-lg p-2.5 text-slate-500 aria-pressed:text-blue-700 aria-pressed:bg-blue-50">
+                            <Bookmark size={17} fill={marks[markKey(track,cue)]?.cue?'currentColor':'none'}/>
+                          </button>
                           <KoreanReadButton
                             text={cue.korean}
                             speakKorean={speakKorean}

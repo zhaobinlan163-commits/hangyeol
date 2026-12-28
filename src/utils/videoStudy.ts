@@ -149,3 +149,39 @@ export function analyzeOnce(key:string, generate:()=>Promise<ParsedSentence>, fo
   pending.set(key,job);
   return job;
 }
+
+// Stream the entries instead of retaining every analysis in the React tree.
+export async function analysisUsage(){
+  let bytes=0,count=0;
+  const encoder=new TextEncoder();
+  await videoTransaction('readonly',s=>{
+    const cursor=s.openCursor(IDBKeyRange.bound('["','["\uffff'));
+    cursor.onsuccess=()=>{
+      const row=cursor.result;
+      if(!row) return;
+      bytes+=encoder.encode(JSON.stringify([row.key,row.value])).length;
+      count++;
+      row.continue();
+    };
+    return s.count();
+  });
+  return {bytes,count};
+}
+export async function releaseAnalysisMemory(){
+  // An analysis may exist only in RAM if a previous write exceeded local quota.
+  const recent=[...memory];
+  let released=0;
+  await videoTransaction('readonly',s=>{
+    for(const [key,value] of recent){
+      const stored=s.get(key);
+      stored.onsuccess=()=>{
+        if(memory.get(key)===value && JSON.stringify(stored.result)===JSON.stringify(value)){
+          memory.delete(key);
+          released++;
+        }
+      };
+    }
+    return s.count();
+  });
+  return released;
+}

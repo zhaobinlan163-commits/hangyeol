@@ -15,7 +15,8 @@ function valid(p: Paper) {
         (q.audio.clip && /^[a-zA-Z0-9_-]{11}$/.test(q.audio.clip.videoId) &&
           Number.isFinite(q.audio.clip.start) && q.audio.clip.start>=0 &&
           Number.isFinite(q.audio.clip.end) && q.audio.clip.end>q.audio.clip.start))))
-      && typeof q.clue === 'string' && grade(q.grade) && Array.isArray(q.options)
+      && (q.videoTitle===undefined||text(q.videoTitle))
+      && typeof q.clue === 'string' && (grade(q.grade)||(q.grade===0 && q.videoTitle && q.audio && q.kind==='spelling')) && Array.isArray(q.options)
       && (['grammar','vocab'].includes(q.kind)
         ? q.options.length === 4 && q.options.every(text) && q.options.includes(q.answer)
         : ['blank','spelling'].includes(q.kind) && !q.options.length))

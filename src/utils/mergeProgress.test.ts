@@ -107,3 +107,15 @@ it('keeps the newest grammar rating from each device without losing other master
   assert.deepEqual(result.hangyeol_stats_v2.masteredGrammarIds,['h']);
   assert.equal(result.hangyeol_stats_v2.grammarRatings?.g.known,false);
 });
+
+it('merges sentence bookmarks and respects newer removals',()=>{
+  const a=archive(), b=archive();
+  const cue={id:'1',startSec:0,endSec:1,korean:'한국어',chinese:'韩语'};
+  const mark={cue,at:10,title:'lesson',track:'track'};
+  a.hangyeol_stats_v2.videoMarks={a:mark,b:mark};
+  b.hangyeol_stats_v2.videoMarks={a:{...mark,at:20,cue:undefined},c:mark};
+  const merged=reconcile(a,b).result.hangyeol_stats_v2.videoMarks!;
+  assert.equal(merged.a.cue,undefined);
+  assert.equal(merged.b.cue?.korean,'한국어');
+  assert.equal(merged.c.cue?.chinese,'韩语');
+});

@@ -253,7 +253,9 @@ export interface VideoLesson {
   cues: SubtitleCue[];
 }
 
+export type VideoMark={at:number;cue?:SubtitleCue;track:string;title:string};
 export interface DailyStats {
+  videoMarks?:Record<string,VideoMark>;
   streakDays: number;
   todayReviewed: number;
   dailyGoal: number;

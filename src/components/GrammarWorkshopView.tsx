@@ -160,7 +160,7 @@ export function GrammarWorkshopView({
   if(deck) return <GrammarCards ids={deck} notes={notes} onNote={onNote} onRate={onRate} speak={speakKorean} close={()=>setDeck(undefined)}/>;
   return (
     <div className="space-y-3">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex items-center justify-between gap-2">
         <div>
           <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">
             语法复习<span className="hidden sm:inline"> · TOPIK 高频语法点</span>
@@ -213,7 +213,7 @@ export function GrammarWorkshopView({
           <div
             role="tablist"
             aria-label="语法等级筛选"
-            className="flex flex-wrap items-center gap-1.5"
+            className="grade-strip grid grid-cols-7 gap-1"
           >
             {GRAMMAR_LEVEL_TABS.map((tab) => {
               const isActive = levelFilter === tab.id;
@@ -221,7 +221,7 @@ export function GrammarWorkshopView({
                 <button
                   key={tab.id}
                   type="button"
-                  role="tab"
+                  role="tab" title={tab.label+' · '+gradeCounts.get(tab.id)+' 条'}
                   aria-selected={isActive}
                   onClick={() => changeFilter(tab.id, searchQuery)}
                   className={`px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
@@ -230,15 +230,16 @@ export function GrammarWorkshopView({
                       : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
                   }`}
                 >
-                  {tab.label} ({gradeCounts.get(tab.id)})
+                  {tab.label}
                 </button>
               );
             })}
           </div>
 
-          <WordButton title="语法讲义" label="导出讲义" disabled={!filteredLessons.length} entries={w=>w.grammarEntries(filteredLessons)} />
+
           {/* 搜索：默认只有一个图标 */}
-          <div className="flex items-center justify-end">
+          <div className="study-actions flex items-center justify-between gap-2">
+            <WordButton title="语法讲义" label="导出" disabled={!filteredLessons.length} entries={w=>w.grammarEntries(filteredLessons)} />
             {searchOpen || searchQuery ? (
               <div className="relative w-full">
                 <Search
@@ -327,7 +328,7 @@ export function GrammarWorkshopView({
         {/* Grammar reference (8 cols) */}
         {filteredLessons.length > 0 && <section aria-label="语法复习详情" className="lg:col-span-8 min-w-0 space-y-3">
           {/* Grammar Explanation Card */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-3">
             <div className="space-y-2 pb-4 border-b border-slate-100">
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-blue-700">
                 <span>TOPIK · 建议 {activeLesson.grade} 级</span>

@@ -49,7 +49,7 @@ export default function App() {
     addCustomVocab,
     importOfficialTopikWords,
     deleteVocabCard,
-    completeGrammar,rateGrammar,
+    completeGrammar,rateGrammar,setVideoMark,
     setLearningGoals,
     awardActivityXp,
   } = useLearningStore();
@@ -70,7 +70,7 @@ export default function App() {
   // 内容编辑也触发同步，计时器按分钟触发，避免每秒重置防抖。
   const [practiceVersion, setPracticeVersion] = useState(0);
   const syncVersion = useMemo(() => ({}), [
-    stats.grammarRatings, practiceVersion, vocabCards, notes, chatMessages, dailyPlan, stats.xp, stats.todayReviewed,
+    stats.videoMarks,stats.grammarRatings, practiceVersion, vocabCards, notes, chatMessages, dailyPlan, stats.xp, stats.todayReviewed,
     stats.masteredGrammarIds, stats.readGrammarIds, stats.dailyXpGoal, stats.dailyMinutesGoal, stats.lastStudyDate, Math.floor(todayCheckinSeconds / 60),
   ]);
   const backupError=useDayBackups(syncVersion);
@@ -239,7 +239,8 @@ export default function App() {
         )}
 
         {activeTab === 'video' && (
-          <VideoAnalyzerView cards={vocabCards}
+          <VideoAnalyzerView cards={vocabCards} marks={stats.videoMarks} onMark={setVideoMark}
+            stopAudio={stopAudio} onPracticeSaved={()=>setPracticeVersion(v=>v+1)}
             speakKorean={speakKorean}
             isKeyLoading={isKeyLoading}
             isKeyPlaying={isKeyPlaying}

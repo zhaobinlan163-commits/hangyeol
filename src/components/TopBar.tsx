@@ -45,7 +45,7 @@ export function TopBar({
         </button>
 
         {/* 桌面端：完整导航 */}
-        <nav aria-label="主导航" className="hidden md:flex items-center gap-4 lg:gap-7 text-sm font-medium">
+        <nav aria-label="主导航" className="hidden md:flex items-center gap-1 lg:gap-2 text-sm font-medium">
           {NAV_ITEMS.map((item) => {
             const isActive = (activeTab === 'notes' ? 'profile' : activeTab) === item.id;
             return (
@@ -54,14 +54,11 @@ export function TopBar({
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => onSelectTab(item.id)}
-                className={`relative py-5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  isActive ? 'text-blue-700 font-semibold' : 'text-slate-600 hover:text-slate-900'
+                className={`relative inline-flex items-center gap-2 rounded-xl px-3 lg:px-4 py-2.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  isActive ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {item.label}
-                {isActive && (
-                  <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-700" />
-                )}
+                <item.icon size={17} aria-hidden="true"/>{item.label}
               </button>
             );
           })}
@@ -87,7 +84,7 @@ export function TopBar({
         </div>
       </div>
     </header>
-        <nav aria-label="主导航" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 md:hidden border-t border-slate-200 bg-white px-2 pt-1 pb-[max(4px,env(safe-area-inset-bottom))]">
+        <nav aria-label="主导航" className="mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 md:hidden border-t border-slate-200 bg-white px-2 pt-1 pb-[max(4px,env(safe-area-inset-bottom))]">
           {NAV_ITEMS.map((item) => {
             const isActive = (activeTab === 'notes' ? 'profile' : activeTab) === item.id;
             return (
@@ -96,7 +93,7 @@ export function TopBar({
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => onSelectTab(item.id)}
-                className={`flex flex-col items-center justify-center gap-1 min-h-13 px-1.5 py-1 text-xs rounded-md whitespace-nowrap transition-colors cursor-pointer ${
+                className={`flex flex-col items-center justify-center gap-1 min-h-13 px-1.5 py-1 text-xs rounded-xl whitespace-nowrap transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-blue-50 text-blue-700 font-semibold'
                     : 'text-slate-600'

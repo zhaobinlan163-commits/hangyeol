@@ -1,3 +1,4 @@
+import {videoQuestions,savedLines,markKey} from './videoReview';
 import {grammarDeck} from './grammarDeck';
 import {listeningQuestions} from './listening';
 import {forms,collectHits,wordStatus} from './videoWords';
@@ -211,4 +212,21 @@ it('prioritizes missed grammar within the filter until it is reviewed',()=>{
   assert.equal(grammarDeck(ids,[],{},[wrong],'a')[0],q.sourceId);
   assert.equal(grammarDeck(ids,[],{[q.sourceId]:{at:12,known:true}},[wrong],'a')[0],'a');
   assert.deepEqual(grammarDeck(['a','b'],[],{b:{at:9,known:false}},[wrong],'a'),['b','a']);
+});
+
+it('prioritizes bookmarked lines from the selected track and records original-sound cloze mistakes',()=>{
+  const cues=['저는 공부합니다','학교에서 한국어를 배워요'].map((korean,i)=>({id:String(i),startSec:i,endSec:i+1,korean,chinese:''}));
+  const key=markKey('track',cues[1]);
+  const marks={[key]:{track:'track',at:10,title:'lesson',cue:cues[1]}};
+  assert.deepEqual(savedLines('other',marks),[]);
+  const questions=videoQuestions('track','abcdefghijk','lesson',cues,savedLines('track',marks),[],words,new Set());
+  const first=questions[0];
+  assert.equal(first.audio?.text,cues[1].korean);
+  assert.equal(first.audio?.clip?.start,1);
+  assert.ok(first.prompt.includes('____'));
+  assert.ok(questions.length<=2);
+  const paper:Paper={...sample(),level:'all',topic:'spelling',mode:'practice',questions};
+  const result=submitAnswer(paper,first.id,'틀림');
+  assert.equal(analyzePractice(validateHistory([result]))[0].question.videoTitle,'lesson');
+  assert.ok(submitAnswer(paper,first.id,first.answer).answers[0].correct);
 });

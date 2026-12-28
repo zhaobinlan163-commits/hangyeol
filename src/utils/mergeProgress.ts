@@ -13,6 +13,11 @@ export type Snapshot = {
 
 export function snapshot(data: Record<string, unknown>): Snapshot {
   const s = data as Snapshot;
+  const marks=s.hangyeol_stats_v2?.videoMarks;
+  if(marks!==undefined && (!marks || typeof marks!=='object' || Array.isArray(marks) ||
+    Object.values(marks).some(m=>!m||!Number.isFinite(m.at)||typeof m.track!=='string'||typeof m.title!=='string'||
+      (m.cue!==undefined && (!m.cue||typeof m.cue.korean!=='string'||typeof m.cue.id!=='string'||
+       !Number.isFinite(m.cue.startSec)||!Number.isFinite(m.cue.endSec)||typeof m.cue.chinese!=='string'))))) throw Error('视频收藏格式错误');
   const ratings=s.hangyeol_stats_v2?.grammarRatings;
   if(ratings!==undefined && (!ratings || typeof ratings!=='object' || Array.isArray(ratings) ||
     Object.values(ratings).some(r=>!r || !Number.isFinite(r.at)||typeof r.known!=='boolean'))) throw Error('语法闪卡格式错误');
@@ -83,6 +88,13 @@ export function reconcile(local: Snapshot, remote: Snapshot, base?: Snapshot, ch
   }
   stats.readGrammarIds = union(l.readGrammarIds ?? [], r.readGrammarIds ?? []);
   stats.masteredGrammarIds = union(l.masteredGrammarIds, r.masteredGrammarIds);
+  if(l.videoMarks||r.videoMarks){
+    const marks={...l.videoMarks};
+    for(const [key,mark] of Object.entries(r.videoMarks??{})){
+      if(!Object.hasOwn(marks,key)||mark.at>marks[key].at) marks[key]=mark;
+    }
+    stats.videoMarks=marks;
+  }
   if(l.grammarRatings || r.grammarRatings){
     const ratings={...l.grammarRatings};
     for(const [id,rating] of Object.entries(r.grammarRatings??{})){

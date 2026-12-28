@@ -105,11 +105,62 @@ html.dark {
 .dark .bg-slate-700 {background-color:#405a7d}
 .dark :is(.text-blue-100,.text-blue-200) {color:#dceaff}
 .dark :is(.text-blue-600,.text-blue-700,.text-blue-800,.text-blue-900,.text-blue-950,.text-indigo-700,.text-violet-700) {color:#9cc9ff}
-.dark :is(.text-emerald-600,.text-emerald-700,.text-emerald-800,.text-emerald-900) {color:#73e5bc}
-.dark :is(.text-rose-600,.text-rose-700,.text-rose-800,.text-rose-900) {color:#ffadc1}
-.dark :is(.text-amber-600,.text-amber-700,.text-amber-800,.text-amber-900) {color:#ffce76}
+.dark :is(.text-emerald-600,.text-emerald-700,.text-emerald-800,.text-emerald-900,.text-emerald-950,.text-teal-700) {color:#73e5bc}
+.dark :is(.text-rose-600,.text-rose-700,.text-rose-800,.text-rose-900,.text-rose-950) {color:#ffadc1}
+.dark :is(.text-amber-600,.text-amber-700,.text-amber-800,.text-amber-900,.text-amber-950) {color:#ffce76}
 .dark :is(input,textarea,select) {color-scheme:dark}
 .dark select option {background:#172233;color:#edf3ff}
 .dark [aria-pressed=true][class*="aria-pressed:bg-blue-700"] {background:#1d4ed8;color:white}
 .dark [aria-pressed=true][class*="aria-pressed:text-blue-700"] {color:#9cc9ff}
 .dark .hover\:bg-slate-800:hover {background:#405a7d}
+
+/* Shared controls, focus rings and panel geometry */
+.app-surface { --panel-radius:16px; --control-radius:10px; --panel-line:#e1e7f0; }
+.dark .app-surface { --panel-line:#324259; }
+.app-surface main :is(.rounded-2xl,.rounded-xl).bg-white.border {
+  border-radius:var(--panel-radius);
+  border-color:var(--panel-line);
+  box-shadow:0 2px 5px rgb(15 23 42 / .025);
+}
+.app-surface :is(button,select,input,textarea):is(.rounded-lg,.rounded-md,.rounded-xl) {
+  border-radius:var(--control-radius);
+}
+.app-surface :is(button,summary,a,select):not(:disabled) {cursor:pointer}
+.app-surface :is(button,summary,a,input,textarea,select,[tabindex]):focus-visible {
+  outline:2px solid #498aff;outline-offset:3px;
+}
+.app-surface button {touch-action:manipulation}
+.app-surface main :is(h1,h2,h3) {letter-spacing:-.015em}
+.app-surface main :is(.study-actions,.grade-strip) button {
+  min-height:36px;padding-inline:10px;white-space:nowrap;
+}
+.app-surface main .grade-strip button {padding-inline:0;font-size:12px}
+.study-actions>button:first-child {margin-right:auto}
+.study-actions>span {flex-shrink:0}
+.mobile-nav {box-shadow:0 -3px 18px rgb(15 23 42 / .045)}
+.app-surface main .study-tool {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  min-height:38px;padding:6px 10px;border-radius:var(--control-radius);
+  font-size:13px;font-weight:600;color:var(--color-slate-700);background:var(--color-slate-100);
+}
+.app-surface main .study-tool[aria-pressed=true],.app-surface main .study-tool.primary{
+  color:white;background:#1d4ed8;
+}
+.app-surface main .study-tool:disabled{opacity:.5}
+.dark .app-surface :is(.bg-white,.bg-slate-50) .text-slate-400 {color:#a3b3cd}
+@media(max-width:639px){
+  .app-surface main {padding:12px}
+  .app-surface main .study-tool{font-size:12px;padding-inline:7px}
+  .app-surface main .study-actions button{font-size:12px}
+  .app-surface main .grade-strip button{min-width:0}
+}
+@media(prefers-reduced-motion:no-preference){
+  .app-surface :is(button,summary) {transition:background-color .15s,color .15s,box-shadow .15s,transform .12s}
+  .app-surface button:not(:disabled):active {transform:scale(.98)}
+}
+
+.dark [aria-pressed=true][class*="aria-pressed:text-amber-800"] {color:#ffce76}
+.dark .hover\:text-amber-950:hover {color:#ffe4b3}
+.dark .app-surface main .study-tool.primary,.dark .app-surface main .study-tool[aria-pressed=true]{background:#2858c6}
+.app-surface dialog[open] {overscroll-behavior:contain}
+.app-surface:has(dialog[open]) .mobile-nav {visibility:hidden}

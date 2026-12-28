@@ -212,7 +212,7 @@ export default function App() {
         )}
 
         {activeTab === 'grammar' && (
-          <GrammarWorkshopView notes={notes} ratings={stats.grammarRatings} onRate={rateGrammar}
+          <GrammarWorkshopView stopAudio={stopAudio} onPracticeSaved={()=>setPracticeVersion(v=>v+1)} notes={notes} ratings={stats.grammarRatings} onRate={rateGrammar}
             onNote={(id,title,body)=>{
               const note=notes.find(n=>n.grammarId===id);
               if(note) updateNote(note.id,{body});

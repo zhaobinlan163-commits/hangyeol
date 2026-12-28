@@ -11,8 +11,8 @@ import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { blanks } from '../data/practiceBlanks';
-import { levels, byId } from '../data/grammarLibrary';
-import { buildQuestions, printablePaper, score, submitAnswer, topics, type Topic, type Paper } from './practice';
+import { lessons, levels, byId } from '../data/grammarLibrary';
+import { lessonQuestions, buildQuestions, printablePaper, score, submitAnswer, topics, type Topic, type Paper } from './practice';
 import type { OfficialTopikWord } from '../types/learning';
 
 const words: OfficialTopikWord[] = JSON.parse(fs.readFileSync('data/topik-official-book.json','utf8'));
@@ -229,4 +229,34 @@ it('prioritizes bookmarked lines from the selected track and records original-so
   const result=submitAnswer(paper,first.id,'틀림');
   assert.equal(analyzePractice(validateHistory([result]))[0].question.videoTitle,'lesson');
   assert.ok(submitAnswer(paper,first.id,first.answer).answers[0].correct);
+});
+
+it('all 248 grammar drills have three distinct, gradable questions backed by lesson examples',()=>{
+  assert.equal(lessons.length,248);
+  for(const lesson of lessons){
+    const questions=lessonQuestions(lesson);
+    assert.deepEqual(questions.map(q=>q.lessonTask),['句意选择','接续判断','原句填空']);
+    const [meaning,rule,blank]=questions;
+    assert.ok(lesson.examples.some(ex=>ex.korean===meaning.prompt && ex.chinese===meaning.answer));
+    assert.ok(lesson.conjugationRules.some(r=>r.example===rule.prompt && r.formula===rule.answer));
+    for(const q of [meaning,rule]){
+      assert.equal(new Set(q.options).size,4);
+      assert.equal(q.options.filter(o=>o===q.answer).length,1);
+    }
+    const full=blank.prompt.replace('____',blank.answer);
+    assert.notEqual(meaning.prompt,full);
+    assert.ok(lesson.examples.some(ex=>ex.korean===full));
+    assert.ok(!blank.prompt.includes(blank.answer));
+    let p:Paper={id:'drill',topic:'grammar',mode:'practice',level:lesson.grade,startedAt:1,answers:[],questions};
+    for(const q of questions){
+      assert.equal(q.sourceId,lesson.id);
+      assert.equal(q.grade,lesson.grade);
+      const wrong=submitAnswer(p,q.id,q.options.find(o=>o!==q.answer)??'错误答案',10);
+      assert.equal(analyzePractice([wrong])[0].key,'grammar:'+lesson.id);
+      p=submitAnswer(p,q.id,q.answer,10);
+      validateHistory([p]);
+    }
+    assert.equal(score(p).percent,100);
+    assert.ok(p.finishedAt);
+  }
 });

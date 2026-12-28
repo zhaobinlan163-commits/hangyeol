@@ -1,6 +1,7 @@
 import {VideoClip} from './VideoClip';
 import {findClips} from '../utils/videoWords';
 import {listening,listeningQuestions,label,type Listening} from '../utils/listening';
+import { byId } from '../data/grammarLibrary';
 import { WordButton } from './WordButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { levels, type GrammarLevelFilter } from '../data/grammarLibrary';
@@ -11,6 +12,13 @@ import { readHistory, savePaper } from '../utils/practiceHistory';
 const chip = 'rounded-xl border px-2 py-2.5 text-sm font-semibold aria-pressed:bg-blue-700 aria-pressed:text-white aria-pressed:border-blue-700 border-slate-200';
 const action = 'w-full rounded-xl bg-blue-700 text-white font-bold py-3 disabled:opacity-40';
 const instructions = { vocab:'选择中文释义', grammar:'选择对应语法', blank:'按首音补全原句', spelling:'按首音写出韩语' };
+
+function paperTitle(p:Paper){
+  const first=p.questions[0];
+  return first.lessonTask && p.questions.every(q=>q.lessonTask && q.sourceId===first.sourceId)
+    ? (byId.get(first.sourceId)?.pattern??'语法')+' · 随堂练习'
+    : (label(first)??topics[p.topic])+(p.mode==='test'?'测试':'练习');
+}
 
 function Feedback({paper,index}: {paper:Paper; index:number}) {
   const q = paper.questions[index], a = paper.answers[index];
@@ -117,8 +125,8 @@ export default function PracticeView({initialPaper,onExit,onSaved,scope,speakKor
   return <section className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-4 space-y-4 text-slate-800 break-words">
     <header className="flex items-center gap-3">
       <button className={chip} aria-label="返回" onClick={() => initialPaper ? onExit() : paper ? open() : showReview ? setShowReview(false) : onExit()}>←</button>
-      <h2 className="font-bold">{paper ? (label(paper.questions[0])??topics[paper.topic]) + (paper.mode === 'test' ? '测试' : '练习') : showReview ? '错题本' : '练习与测试'}</h2>
-      {paper && q && <span className="ml-auto text-sm">{index+1} / {paper.questions.length}</span>}
+      <h2 className="font-bold">{paper ? paperTitle(paper) : showReview ? '错题本' : '练习与测试'}</h2>
+      {paper && q && <span className="ml-auto shrink-0 text-sm">{index+1} / {paper.questions.length}</span>}
     </header>
     {(!history || error) && <p role="alert" className="text-rose-700 text-sm">{error || '记录读取失败，已停止写入'}</p>}
     {!paper && history && showReview && <>
@@ -131,7 +139,7 @@ export default function PracticeView({initialPaper,onExit,onSaved,scope,speakKor
       {!points.length && <p className="text-sm text-slate-500">暂无错题</p>}
       {points.slice(0,reviewLimit).map(point => <details key={point.key} className="border-t pt-3 text-sm">
         <summary className="cursor-pointer">
-          {point.mastered ? '已掌握' : '待巩固'} · {label(point.question)??topics[point.question.kind]} · {point.question.grade?point.question.grade+'级':'视频'} · 错 {point.wrong}/{point.total} 次
+          {point.mastered ? '已掌握' : '待巩固'} · {point.question.lessonTask??label(point.question)??topics[point.question.kind]} · {point.question.grade?point.question.grade+'级':'视频'} · 错 {point.wrong}/{point.total} 次
           <span className="block mt-1">{point.question.audio?.text??point.question.prompt}</span>
         </summary>
         <div className="my-2 space-y-1">
@@ -172,7 +180,7 @@ export default function PracticeView({initialPaper,onExit,onSaved,scope,speakKor
       <h3 className="font-bold">答题历史</h3>
       {!history.length && <p className="text-sm text-slate-500">暂无记录</p>}
       {history.slice(0,paperLimit).map(h=><div key={h.id}><button disabled={busy} onClick={()=>open(h)} className="flex w-full items-center justify-between text-left text-sm border-t pt-3">
-        <span>{label(h.questions[0])??topics[h.topic]} · {h.mode==='test'?'测试':'练习'} · {h.level==='all'?'全部':h.level+'级'}
+        <span>{paperTitle(h)} · {h.level==='all'?'全部':h.level+'级'}
           <small className="block text-slate-500">{new Date(h.startedAt).toLocaleString()}</small></span>
         <span className="text-blue-700">{h.finishedAt ? score(h).percent+'% 回顾' : h.answers.length+'/'+h.questions.length+' 继续'} →</span>
       </button>
@@ -185,7 +193,7 @@ export default function PracticeView({initialPaper,onExit,onSaved,scope,speakKor
     </>}
     {paper && q && <div key={q.id} className="space-y-4">
       <progress aria-label="进度" className="block w-full h-1.5 accent-blue-700" value={paper.answers.length} max={paper.questions.length}/>
-      <p className="text-xs text-blue-700">{q.videoTitle??('TOPIK '+q.grade+'级')} · {label(q)??instructions[q.kind]}</p>
+      <p className="text-xs text-blue-700">{q.videoTitle??('TOPIK '+q.grade+'级')} · {q.lessonTask??label(q)??instructions[q.kind]}</p>
       {q.audio && <div className="space-y-3">
         {q.audio.clip && <VideoClip clip={q.audio.clip}/>}
         <div className="flex gap-2">
@@ -214,12 +222,12 @@ export default function PracticeView({initialPaper,onExit,onSaved,scope,speakKor
         <strong className="text-2xl">{score(paper).percent}%</strong>　答对 {score(paper).correct} / {paper.questions.length}
       </div>
       {paper.questions.map((item,i)=><details key={item.id} className="text-sm border-t pt-3">
-        <summary className="cursor-pointer">{paper.answers[i].correct?'✓':'✕'} {i+1}. {label(item)??topics[item.kind]} · {item.grade?item.grade+'级':'视频'} · {item.audio?.text??item.prompt}</summary>
+        <summary className="cursor-pointer">{paper.answers[i].correct?'✓':'✕'} {i+1}. {item.lessonTask??label(item)??topics[item.kind]} · {item.grade?item.grade+'级':'视频'} · {item.audio?.text??item.prompt}</summary>
         <p className="my-2">{item.clue}</p>
         {item.options.length>0 && <p className="mb-2">{item.options.join(' / ')}</p>}
         <Feedback paper={paper} index={i}/>
       </details>)}
-      <button className={action} onClick={()=>open()}>{showReview ? '错题本' : '答题历史'}</button>
+      <button className={action} onClick={()=>initialPaper?onExit():open()}>{initialPaper?'完成':showReview ? '错题本' : '答题历史'}</button>
     </>}
   </section>;
 }

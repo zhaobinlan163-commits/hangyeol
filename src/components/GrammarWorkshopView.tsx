@@ -1,3 +1,4 @@
+import {LessonPractice} from './LessonPractice';
 import {GrammarCards,LessonNote,type CardProps} from './GrammarCards';
 import {grammarDeck} from '../utils/grammarDeck';
 import {readHistory} from '../utils/practiceHistory';
@@ -25,6 +26,8 @@ const GRAMMAR_LEVEL_TABS: Array<{ id: GrammarLevelFilter; label: string }> = [
 ];
 
 interface GrammarWorkshopViewProps extends CardProps {
+  stopAudio:()=>void;
+  onPracticeSaved:()=>void;
   ratings:DailyStats['grammarRatings'];
   initialGrammarId?: string;
   doneIds: string[];
@@ -53,7 +56,7 @@ const ASK_QUICK_PROMPTS = [
 ];
 
 export function GrammarWorkshopView({
-  initialGrammarId, doneIds, onRead, onPlan,notes,onNote,onRate,ratings,
+  initialGrammarId, doneIds, onRead, onPlan, stopAudio, onPracticeSaved,notes,onNote,onRate,ratings,
   reviewedGrammarIds,
   speakKorean,
   isKeyLoading,
@@ -434,6 +437,8 @@ export function GrammarWorkshopView({
             </div>
           </div>
 
+          <LessonPractice key={activeLesson.id} lesson={activeLesson} onSaved={onPracticeSaved}
+            speakKorean={speakKorean} stopAudio={stopAudio} isKeyLoading={isKeyLoading} isKeyPlaying={isKeyPlaying}/>
           <div className="flex justify-end items-center gap-4">
             {initialGrammarId && <button type="button" onClick={onPlan} className="text-xs text-blue-700">回计划</button>}
             <button type="button" data-testid="grammar-read" disabled={doneIds.includes(activeLesson.id)}

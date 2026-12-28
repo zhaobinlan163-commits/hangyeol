@@ -1,3 +1,4 @@
+import {lessonBlanks} from '../data/lessonBlanks';
 import type {Clip} from './videoWords';
 import { blanks } from '../data/practiceBlanks';
 import { lessons, type GrammarLevelFilter } from '../data/grammarLibrary';
@@ -19,6 +20,7 @@ export type Question = {
   options: string[];
   answer: string;
   explanation: string;
+  lessonTask?:'句意选择'|'接续判断'|'原句填空';
   videoTitle?:string;
   videoTrack?:string;
   audio?:{text:string;clip?:Clip};
@@ -59,6 +61,33 @@ function choices(answer: string, candidates: string[]) {
 function initials(value: string) {
   const letters = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
   return value.replace(/[가-힣]/g, c => letters[Math.floor((c.charCodeAt(0)-44032)/588)]);
+}
+
+// Use a different example for comprehension so the cloze isn't shown in advance.
+export function lessonQuestions(g:typeof lessons[number]):Question[]{
+  const answer=blanks[g.id]??lessonBlanks[g.id];
+  const sentence=g.examples.slice().reverse().find(e=>answer && e.korean.includes(answer));
+  if(!sentence) throw Error('请核对填空例句');
+  const example=shuffle(g.examples.filter(e=>e!==sentence))[0];
+  const rule=shuffle(g.conjugationRules)[0];
+  const others=lessons.filter(item=>item.grade===g.grade && item.id!==g.id);
+  const translations=others.flatMap(item=>item.examples.map(e=>e.chinese))
+    .filter(t=>!g.examples.some(e=>e.chinese===t));
+  const formulas=others.flatMap(item=>item.conjugationRules.map(r=>r.formula))
+    .filter(t=>!g.conjugationRules.some(r=>r.formula===t));
+  const base={grade:g.grade,sourceId:g.id};
+  return [
+    {...base,id:'meaning:'+g.id,kind:'grammar',lessonTask:'句意选择',
+      prompt:example.korean,clue:'选出这句话的中文意思',answer:example.chinese,
+      options:choices(example.chinese,translations),explanation:example.chinese+' · '+g.summary},
+    {...base,id:'rule:'+g.id,kind:'grammar',lessonTask:'接续判断',
+      prompt:rule.example,clue:rule.condition+' · 选出本课对应的接续规则',
+      answer:rule.formula,options:choices(rule.formula,formulas),
+      explanation:g.pattern+' · '+rule.condition+'：'+rule.formula+'。'+g.commonMistake},
+    {...base,id:'cloze:'+g.id,kind:'blank',lessonTask:'原句填空',
+      prompt:sentence.korean.replace(answer,'____'),clue:sentence.chinese+' · 首音 '+initials(answer),
+      answer,options:[],explanation:sentence.korean+' · '+g.pattern+'。'+g.commonMistake},
+  ];
 }
 
 export type PracticeWord = Pick<OfficialTopikWord,'id'|'korean'|'meaningZh'|'pos'|'levelNum'|'collocation'|'collocationZh'>;

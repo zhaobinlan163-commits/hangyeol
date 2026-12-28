@@ -1098,11 +1098,19 @@ export function VocabGardenView({
 
                   <WordClip key={inspectedCard.id} word={inspectedCard.korean} lemma={inspectedCard.lemma}/>
                   <div className="space-y-4">
-                    <div>
+                    <div className="relative pr-11 sm:pr-0">
                       <p className="text-xs text-slate-500 mb-1">中文释义</p>
                       <p className="text-lg font-semibold text-slate-900">
                         {inspectedCard.meaningZh}
                       </p>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteCard(inspectedCard.id)}
+                        aria-label={`从词库移除 ${inspectedCard.korean}`}
+                        className="absolute top-0 right-0 grid size-11 place-items-center rounded-lg text-slate-400 active:text-rose-600 sm:hidden"
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
                     </div>
 
                     <div role="group" aria-label="单词进度"
@@ -1198,7 +1206,7 @@ export function VocabGardenView({
                       <p className="text-sm text-slate-600">{inspectedCard.exampleZh}</p>
                     </div>
 
-                    <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                    <div className="hidden sm:flex pt-3 border-t border-slate-100 flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <button
                           type="button"

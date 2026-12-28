@@ -10,6 +10,7 @@ import {syncVideos, syncVideo, videoStatus} from '../utils/videoSync';
 import { recentAnalysis, savedSentences, selectStoredCue, analysisKey, analyzeOnce, cachedAnalysis, cueAt, lastTrack, saveTrack, listVideos, readTrack, readPosition, savePosition, trackId, type LibraryItem, type VideoTrack } from '../utils/videoStudy';
 import { useSentencePlayback } from '../hooks/useSentencePlayback';
 import { useYoutubeClock } from '../hooks/useYoutubeClock';
+import { biliLink, parseBili } from '../utils/bilibili';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -64,6 +65,7 @@ export function VideoAnalyzerView({
   const [cloud,setCloud]=useState(videoStatus);
   const [libraryOpen,setLibraryOpen] = useState(false);
   const [startAt,setStartAt] = useState(0);
+  const [biliJump,setBiliJump]=useState(0);
   const trackList = useRef<HTMLUListElement>(null);
   const panel = useRef<HTMLElement>(null);
   const [followAnalysis,setFollowAnalysis]=useState(()=>{
@@ -149,7 +151,8 @@ export function VideoAnalyzerView({
   const activeCues = externalVideo ? externalVideo.cues : activeLesson.cues;
   const activeTitle = externalVideo ? externalVideo.title : activeLesson.title;
 
-  const player = useYoutubeClock(externalVideo?.videoId,setCurrentTimeSec,startAt);
+  const bili=biliLink(externalVideo?.videoId ?? "");
+  const player = useYoutubeClock(bili ? undefined : externalVideo?.videoId,setCurrentTimeSec,startAt);
   const listen=useSentencePlayback(activeCues,currentTimeSec,externalVideo?.videoId ? player : {
     playing:isPlaying, seek:setCurrentTimeSec, play:()=>setIsPlaying(true),
     pause:()=>setIsPlaying(false), rate:()=>playbackRate,
@@ -199,14 +202,14 @@ export function VideoAnalyzerView({
     c.preParsed || savedKeys.has(analysisKey(source,c.korean))
   ).map(c=>c.id)),[activeCues,source,savedKeys]);
   const matched = cueAt(activeCues,listen.heldTime??currentTimeSec);
-  const highlightedId = externalVideo?.videoId && !player.failed ? matched?.id : activeCueId;
+  const highlightedId = externalVideo?.videoId && !bili && !player.failed ? matched?.id : activeCueId;
 
   const anchor=highlightedId ?? (currentTimeSec===0 ? activeCueId : '');
   const prefetch=useVideoPrefetch(activeCues,anchor,source,activeTitle,
     Boolean(externalVideo && playerOpen && !isLoadingYouTube && !storageError));
 
   // Following reads existing results only. It must never cancel a video import or start AI.
-  const followedCue=followAnalysis && externalVideo && playerOpen ? matched : undefined;
+  const followedCue=!bili && followAnalysis && externalVideo && playerOpen ? matched : undefined;
   const followedKey=followedCue && analysisKey(source,followedCue.korean);
   const savedHere=Boolean(followedKey && savedKeys.has(followedKey));
   useEffect(()=>{
@@ -247,7 +250,7 @@ export function VideoAnalyzerView({
     setExternalVideo(track);
     setUnparsed('');
     setActiveCueId(cue?.id ?? '');
-    setYoutubeUrlInput(track.videoId ? 'https://www.youtube.com/watch?v='+track.videoId : '');
+    setYoutubeUrlInput(biliLink(track.videoId)?.url ?? (track.videoId ? 'https://www.youtube.com/watch?v='+track.videoId : ''));
     setIsPlaying(false);
     setIsParsing(false);
     setParseError(null);
@@ -255,8 +258,8 @@ export function VideoAnalyzerView({
     setFollowing(true);
     setPlayerOpen(true);
     setLibraryOpen(false);
-    setImportOpen(!cue);
-    setShowTranscriptImporter(!cue);
+    setImportOpen(!cue && !biliLink(track.videoId));
+    setShowTranscriptImporter(!cue && !biliLink(track.videoId));
     setCaptionNotice(null);
   }
 
@@ -474,9 +477,37 @@ export function VideoAnalyzerView({
     e.preventDefault();
     setYoutubeUrlError(null);
     setCaptionNotice(null);
+    const link=parseBili(youtubeUrlInput);
+    if(link){
+      const id=++requestId.current;
+      setIsLoadingYouTube(true);
+      setIsParsing(false);
+      setIsPlaying(false);
+      try {
+        await syncVideo('tracks');
+        const stored=link.id && await readTrack(link.id);
+        if(id!==requestId.current) return;
+        if(stored && stored.cues.length) return await reopen(stored.videoId);
+        const track=await safeFetchJson<VideoTrack>('/api/video/bilibili',{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({input:link.short?'https://b23.tv/'+link.short:biliLink(link.id!)!.url}),
+        },'请粘贴完整 B 站链接或 BV 号');
+        const cached=await readTrack(track.videoId);
+        if(id!==requestId.current) return;
+        if(cached && (cached.cues.length || !track.cues.length)) return await reopen(track.videoId);
+        openTrack(track);
+        setYoutubeUrlInput(biliLink(track.videoId)!.url);
+        setShowTranscriptImporter(false);
+        setImportOpen(false);
+        setCaptionNotice(null);
+      } catch {
+        if(id===requestId.current) setYoutubeUrlError('载入失败，请重试或粘贴 BV 号');
+      } finally { setIsLoadingYouTube(false); }
+      return;
+    }
     const videoId = extractYouTubeId(youtubeUrlInput);
     if (!videoId) {
-      setYoutubeUrlError('请输入有效的 YouTube 链接（支持 youtube.com/watch?v=...、youtu.be/... 或 shorts 链接）。');
+      setYoutubeUrlError('请粘贴 YouTube、B 站视频链接或 BV 号');
       return;
     }
 
@@ -721,7 +752,7 @@ export function VideoAnalyzerView({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
           <form onSubmit={handleLoadYouTubeUrl} className="space-y-1">
             <label htmlFor="youtube-url-input" className="block text-xs font-medium text-slate-600">
-              加载任意 YouTube 视频链接
+              YouTube / 哔哩哔哩
             </label>
             <div className="flex gap-2">
               <div className="relative flex-1">
@@ -737,7 +768,7 @@ export function VideoAnalyzerView({
                     setYoutubeUrlInput(e.target.value);
                     if (youtubeUrlError) setYoutubeUrlError(null);
                   }}
-                  placeholder="粘贴 https://www.youtube.com/watch?v=..."
+                  placeholder="视频链接或 BV 号"
                   className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-blue-600"
                 />
               </div>
@@ -747,7 +778,7 @@ export function VideoAnalyzerView({
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {isLoadingYouTube && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-                {isLoadingYouTube ? '载入中…' : '载入播放器与字幕'}
+                {isLoadingYouTube ? '载入中…' : '载入'}
               </button>
             </div>
             {youtubeUrlError && (
@@ -837,15 +868,15 @@ export function VideoAnalyzerView({
             className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3"
           >
             <div className="p-3 bg-white border border-slate-200/80 rounded-lg text-xs text-slate-600 space-y-1">
-              <p className="font-semibold text-slate-800">如何快速导入 YouTube 视频字幕（3 种方式任选）：</p>
-              <p>1. <strong>自动抓取</strong>：在上方粘贴 YouTube 链接并点击“载入播放器与字幕”，系统会自动尝试提取该视频的韩语字幕轨。</p>
+              <p>1. 点击「载入」尝试获取公开韩语字幕。</p>
+
               <p>2. <strong>YouTube 原页面复制</strong>：在 YouTube 视频简介处点击「更多」→「显示内容转写 (Show transcript)」，全选复制时间轴和韩语台词，直接粘贴到下方文本框即可自动识别时间轴。</p>
               <p>3. <strong>本地字幕文件</strong>：点击右侧按钮直接上传 <code className="px-1 py-0.5 bg-slate-100 rounded">.srt</code> / <code className="px-1 py-0.5 bg-slate-100 rounded">.vtt</code> / <code className="px-1 py-0.5 bg-slate-100 rounded">.txt</code> 字幕文件。</p>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor="transcript-import-box" className="text-xs font-semibold text-slate-700">
-                粘贴 YouTube 内容转写 / SRT / WebVTT / 逐行韩语台词：
+                粘贴 SRT / WebVTT / 逐行韩语台词
               </label>
               <div>
                 <input
@@ -943,7 +974,18 @@ export function VideoAnalyzerView({
               !playerOpen ? 'hidden' : wide ? 'contents' : ''
             }`}
           >
-            {externalVideo && externalVideo.videoId ? (
+            {bili ? (
+              <div className="lg:col-span-12">
+                {playerOpen && <iframe key={biliJump} title="哔哩哔哩视频" allowFullScreen allow="fullscreen; picture-in-picture"
+                  src={bili.embed+'&t='+Math.floor(startAt)}
+                  className="block w-full aspect-video max-h-[68dvh] bg-black sm:rounded-xl" />}
+                <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-500">
+                  <span className="flex-1">手动选句 · 仅记录所选字幕</span>
+                  {activeCues.length>0 && <button className="study-tool" onClick={()=>{setStartAt(currentTimeSec);setBiliJump(n=>n+1);}}>跳至本句</button>}
+                  <a href={bili.url} target="_blank" rel="noreferrer" className="text-blue-700">B站 ↗</a>
+                </div>
+              </div>
+            ) : externalVideo && externalVideo.videoId ? (
               <div ref={player.container} className={wide?'lg:col-span-12 -mx-4 sm:mx-0 w-[calc(100%+2rem)] sm:w-full aspect-video max-h-[68dvh] bg-black overflow-hidden sm:rounded-xl':'aspect-video bg-slate-950'} />
             ) : (
               <div className="relative lg:col-span-12 aspect-video bg-slate-900 overflow-hidden">
@@ -1034,7 +1076,7 @@ export function VideoAnalyzerView({
               </div>
             )}
 
-            {activeCues.length>0 && !player.failed && <div className="lg:col-span-12 grid grid-cols-4 gap-1.5 p-2" aria-label="精听">
+            {!bili && activeCues.length>0 && !player.failed && <div className="lg:col-span-12 grid grid-cols-4 gap-1.5 p-2" aria-label="精听">
               {([['loop','单句循环'],['pause','逐句暂停'],['shadow','跟读']] as const).map(([key,title])=>
                 <button key={key} type="button" aria-pressed={listen.mode===key}
                   onClick={()=>listen.select(listen.mode===key?'off':key)}
@@ -1067,10 +1109,10 @@ export function VideoAnalyzerView({
                 <h2 className="text-sm font-semibold text-slate-900 truncate">{activeTitle}</h2>
                 <button type="button" aria-pressed={highlight} title="生词下划线，学习中蓝底" onClick={()=>setHighlight(!highlight)}
                   className="shrink-0 rounded-lg bg-slate-100 px-2 py-2 text-xs aria-pressed:bg-amber-50 aria-pressed:text-amber-800">生词</button>
-                <button type="button" aria-pressed={following} onClick={()=>setFollowing(!following)}
+                {!bili && <button type="button" aria-pressed={following} onClick={()=>setFollowing(!following)}
                   className="shrink-0 rounded-lg bg-slate-100 px-3 py-2 text-xs aria-pressed:bg-blue-50 aria-pressed:text-blue-700">
                   {following ? '跟随中' : '跟随播放'}
-                </button>
+                </button>}
               </div>
 
               {externalVideo && activeCues.length>1 && (
@@ -1090,7 +1132,8 @@ export function VideoAnalyzerView({
               {storageError && <p role="status" className="text-xs text-amber-700">本机缓存不可用</p>}
               {activeCues.length === 0 ? (
                 <p className="text-sm text-slate-500 py-4">
-                  当前 YouTube 视频尚未导入字幕轨。你可以点击上方“导入 SRT / 视频字幕”粘贴 YouTube 内容转写或上传 .srt/.vtt 文件，或在上方快速栏直接输入韩语句子 / 点击“语音识别”。
+                  未获取到韩语字幕。
+                  <button className="p-2 text-blue-700" onClick={()=>{setImportOpen(true);setShowTranscriptImporter(true);requestAnimationFrame(()=>document.getElementById('transcript-import-box')?.focus());}}>导入字幕</button>
                 </p>
               ) : (
                 <ul ref={trackList} aria-label="互动字幕" tabIndex={0}
@@ -1204,7 +1247,7 @@ export function VideoAnalyzerView({
           aria-label="台词词汇与语法实时解析面板"
           className="scroll-mt-16 lg:col-span-5 min-w-0 [overflow-wrap:anywhere] bg-white border border-slate-200 rounded-2xl p-3 sm:p-6 space-y-3 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto"
         >
-          {externalVideo && activeCues.length>0 && (
+          {!bili && externalVideo && activeCues.length>0 && (
             <div className="flex items-center justify-between gap-2 text-xs">
               <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer font-semibold text-slate-800">
                 <input type="checkbox" role="switch" checked={followAnalysis}

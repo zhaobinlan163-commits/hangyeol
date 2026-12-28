@@ -25,6 +25,7 @@ import {
   type DeepSeekChatMessage,
 } from './src/services/deepseekService.ts';
 import { fetchYouTubeKoreanCaptions } from './src/services/youtubeCaptions.ts';
+import { loadBili } from './src/services/bilibili.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -921,6 +922,13 @@ app.post('/api/video/audio-parse', (_req: Request, res: Response) => {
 });
 
 // 7. YouTube metadata lookup via oEmbed (server-side, strict videoId check)
+app.post('/api/video/bilibili', async (req: Request, res: Response) => {
+  const input=req.body?.input;
+  const track=typeof input==='string' && input.length<=2048 && await loadBili(input).catch(()=>undefined);
+  if(!track) return res.status(400).json({error:'请粘贴完整 B 站链接或 BV 号'});
+  res.json(track);
+});
+
 app.post('/api/video/oembed', async (req: Request, res: Response) => {
   try {
     const { videoId } = req.body as { videoId?: string };

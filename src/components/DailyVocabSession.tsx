@@ -1,6 +1,6 @@
 import {WordClip} from './VideoClip';
 import {WordDots} from './WordDots';
-import {GROUP_SIZE} from '../utils/studyPlan';
+import {cardLevel,GROUP_SIZE} from '../utils/studyPlan';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -440,7 +440,7 @@ export function DailyVocabSession({
           <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <div className="flex items-center gap-2 flex-wrap min-w-0">
               <span className="font-semibold text-blue-700">
-                {activeCard.topikLevel || 'TOPIK 核心'}
+                {cardLevel(activeCard) || 'TOPIK 核心'}
               </span>
               <span aria-hidden="true">·</span>
               <span>{activeCard.pos}</span>
@@ -514,7 +514,7 @@ export function DailyVocabSession({
                       {activeCard.meaningZh}
                     </h2>
                     <p className="text-xs text-slate-500">
-                      词性：{activeCard.pos} · {activeCard.topikLevel || 'TOPIK 核心'}
+                      词性：{activeCard.pos} · {cardLevel(activeCard) || 'TOPIK 核心'}
                     </p>
                   </>
                 )}
@@ -953,7 +953,7 @@ export function DailyVocabSession({
                   </p>
                   <h2 className="text-2xl font-bold text-slate-900">{activeCard.meaningZh}</h2>
                   <p className="text-xs text-slate-500 mt-1">
-                    词性：{activeCard.pos} · {activeCard.topikLevel || 'TOPIK 核心'}
+                    词性：{activeCard.pos} · {cardLevel(activeCard) || 'TOPIK 核心'}
                   </p>
                 </div>
 

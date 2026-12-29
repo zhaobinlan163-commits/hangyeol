@@ -3,7 +3,7 @@ import { useListPreviewCount } from '../hooks/useListPreviewCount';
 import {WordDots} from './WordDots';
 import { WordButton } from './WordButton';
 import { DailyStudyPlan } from './DailyStudyPlan';
-import { dailyDrawRequest, missingDailyWords, wordQueues, GROUP_SIZE } from '../utils/studyPlan';
+import { cardLevel, dailyDrawRequest, matchesDrawLevel, missingDailyWords, wordQueues, GROUP_SIZE } from '../utils/studyPlan';
 ﻿import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -289,11 +289,12 @@ export function VocabGardenView({
       const queue=c.queueIds.map(id=>cardById.get(id)!);
       if(queue.some((card,i)=>!card || JSON.stringify(versions[i])!==JSON.stringify(
         [card.lastReviewedAt,card.correctCount,card.wrongCount,card.stage]))) return null;
+      if(queue.some(card=>isPendingLearn(card) && !matchesDrawLevel(card,targetLevel))) return null;
       return {stage:c.stage,queue,resume:c,storageKey};
     } catch { return null; }
   }
   const [savedSession,savedReview]=useMemo(()=>[readSession(SESSION_KEY),readSession(REVIEW_SESSION_KEY)],
-    [activeSession,dateKey,cardById]);
+    [activeSession,dateKey,cardById,targetLevel]);
   const startLearning=()=>{
     if(savedSession){setActiveSession(savedSession);return;}
     if(queues.relearn.length) setActiveSession({stage:'learn',queue:queues.relearn.slice(0,GROUP_SIZE)});
@@ -959,7 +960,7 @@ export function VocabGardenView({
                               </span>
                               {card.topikLevel && (
                                 <span className="text-[11px] font-medium text-blue-700">
-                                  · {card.topikLevel}
+                                  · {cardLevel(card)}
                                 </span>
                               )}
                               {card.isForgotten ? (
@@ -1052,7 +1053,7 @@ export function VocabGardenView({
                         {inspectedCard.topikLevel && (
                           <>
                             <span className="font-semibold text-blue-700">
-                              {inspectedCard.topikLevel}
+                              {cardLevel(inspectedCard)}
                             </span>
                             <span aria-hidden="true">·</span>
                           </>

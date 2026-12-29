@@ -1,4 +1,5 @@
 import { it } from 'node:test';
+import { alignDrawLevel } from './studyPlan';
 import assert from 'node:assert/strict';
 import {recordSessionAnswer} from './ebbinghaus';
 import { filterGrammar } from '../data/grammarLibrary';
@@ -6,6 +7,20 @@ import { grammarTasks, dailyDrawRequest, scheduledReviews, studyProgress, wordQu
 import { createDefaultDailyPlan, planForToday } from '../hooks/useLearningStore';
 import { SEED_VOCAB_CARDS } from '../data/seedData';
 import type { DailyStats } from '../types/learning';
+
+it('switching exact levels frees pending slots, preserves reviews and resumes old words',()=>{
+  const cards=[1,3,4,5,6].map(n=>({...SEED_VOCAB_CARDS[0],id:'topik-book-'+n,
+    stage:0 as const,lastReviewedAt:undefined,addedFrom:'TOPIK 官方词书 · TOPIK '+n+'级'}));
+  const plan={...createDefaultDailyPlan(5),drawnCardIds:[cards[0].id]};
+  const fourth=alignDrawLevel({...plan,targetLevel:'TOPIK 4级'},cards);
+  assert.deepEqual(fourth.drawnCardIds,[cards[2].id]);
+  assert.equal(missingDailyWords(fourth),4);
+  assert.deepEqual(wordQueues(cards,fourth).fresh,[cards[2]]);
+  assert.deepEqual(planForToday(fourth,'tomorrow',cards).drawnCardIds,[cards[2].id]);
+  assert.deepEqual(alignDrawLevel({...fourth,targetLevel:'TOPIK 1级'},cards).drawnCardIds,plan.drawnCardIds);
+  const reviewed={...cards[0],lastReviewedAt:123,isForgotten:false};
+  assert.deepEqual(wordQueues([reviewed],fourth).due,[reviewed]);
+});
 
 const stats: DailyStats = {
   xp: 300, todayXp: 150, todayReviewed: 60, todayPracticeSeconds: 900, dailyGoal: 5,

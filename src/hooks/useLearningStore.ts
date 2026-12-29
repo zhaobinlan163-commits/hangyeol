@@ -1,4 +1,4 @@
-import { grammarGoal, wordQueues } from '../utils/studyPlan';
+import { alignDrawLevel, grammarGoal, wordQueues } from '../utils/studyPlan';
 import { persistLearning } from '../utils/progressSync';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
@@ -97,7 +97,7 @@ export function statsForToday(stats: DailyStats, today: string): DailyStats {
 }
 
 export function planForToday(plan: DailyVocabPlan, today: string, cards: VocabCard[] = []): DailyVocabPlan {
-  if (plan.dateKey === today) return plan;
+  if (plan.dateKey === today) return alignDrawLevel(plan,cards);
   const next = { ...createDefaultDailyPlan(plan.dailyCount, plan.targetLevel, plan.grammarGoal), dateKey: today };
   if (!cards.length) return next;
   const { fresh, check, due } = wordQueues(cards, plan);
@@ -300,12 +300,12 @@ export function useLearningStore() {
   const setDailyVocabConfig = useCallback(
     (dailyCount: number, targetLevel: DailyTargetLevel) => {
       const clamped = Math.min(50, Math.max(5, Math.round(dailyCount)));
-      setDailyPlan((prev) => ({
+      setDailyPlan((prev) => alignDrawLevel({
         ...prev,
         dateKey: getTodayDateKey(),
         dailyCount: clamped,
         targetLevel,
-      }));
+      },currentCards.current));
       setStats((prev) => ({
         ...prev,
         dailyGoal: clamped,
